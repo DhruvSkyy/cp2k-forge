@@ -121,7 +121,7 @@ def test_vdw_none_strips_dispersion(tmp_path):
         ).read_text()
         assert "VDW_POTENTIAL" not in text
         assert "DFTD3" not in text
-        # The surrounding XC section must survive the strip intact.
+
         assert "&XC" in text and "&END XC" in text
 
 

@@ -31,8 +31,7 @@ def _cp2k_command(inp: Path, out: Path, dft) -> list[str]:
     launcher = os.environ.get("CP2K_MPI_LAUNCHER", "mpirun")
     ranks = os.environ.get("CP2K_RANKS", str(dft.cp2k_ranks))
     if launcher in ("none", "direct", ""):
-        # ssmp (OMP-only) binary: no MPI launcher — used when labelling on a GPU
-        # node's host cores with the metatomic/symmetrix build.
+
         return [binary, "-i", str(inp), "-o", str(out)]
     return [launcher, "-np", str(ranks), binary, "-i", str(inp), "-o", str(out)]
 
@@ -51,23 +50,19 @@ def _cp2k_subprocess_env(dft, workers: int = 1) -> dict:
     modest-width frames beat one wide one.
     """
     env = dict(os.environ)
-    # CP2K resolves bare data-file names (BASIS_MOLOPT, ...) against CP2K_DATA_DIR;
-    # when unset, derive it from the binary's install tree so a standard install
-    # needs no environment setup. The preflight reports the same derived path.
+
     if not env.get("CP2K_DATA_DIR"):
         derived = cp2k_env.derive_data_dir(cp2k_env.resolve_binary(dft))
         if derived is not None:
             env["CP2K_DATA_DIR"] = str(derived)
     ranks = int(os.environ.get("CP2K_RANKS", dft.cp2k_ranks))
-    # The JOB's cores, not the node's: os.cpu_count() sees all 128 on a shared GPU
-    # node while SLURM allocated 64 -> 2x oversubscription (live: 40 min/frame
-    # instead of 8). SLURM_CPUS_PER_TASK is authoritative when present.
+
     ncpu = int(os.environ.get("SLURM_CPUS_PER_TASK") or os.cpu_count() or 1)
     threads = os.environ.get("CP2K_OMP_THREADS") or str(
         max(1, ncpu // max(1, ranks * max(1, workers)))
     )
     env["OMP_NUM_THREADS"] = threads
-    try:  # widen affinity (child inherits it); harmless if already full
+    try:
         os.sched_setaffinity(0, set(range(ncpu)))
     except (AttributeError, OSError):
         pass
@@ -120,7 +115,7 @@ def label_one(atoms, dft, run_dir: str | Path, workers: int = 1):
     `workers` = how many frames share the node concurrently (sizes the OMP threads).
     A finished point already in run_dir is reused, never recomputed.
     """
-    run_dir = Path(run_dir)
+    run_dir = Path(run_dir).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
     if getattr(dft, "backend", "cp2k") == "mock_foundation":
         return _mock_label(atoms, dft)
@@ -152,6 +147,16 @@ def attach_labels(
 ) -> None:
     import numpy as np
 
+    energy = float(parsed["energy_ev"])
+    forces = np.asarray(parsed["forces"], dtype=float)
+    if (
+        not np.isfinite(energy)
+        or forces.shape != (len(atoms), 3)
+        or not np.isfinite(forces).all()
+    ):
+        raise ValueError(
+            "DFT labels need a finite energy and one finite force vector per atom"
+        )
     atoms.info[energy_key] = float(parsed["energy_ev"])
     atoms.arrays[forces_key] = np.asarray(parsed["forces"], dtype=float)
     if parsed["stress"] is not None:
@@ -165,7 +170,13 @@ def label_frames(
 
     `manifest` (optional) records each frame hash as it completes so the stage resumes.
     """
-    workdir = Path(workdir)
+    workdir = Path(workdir).resolve()
+    if cfg.loop.protocol == "thesis":
+        frozen = dataset.existing_hashes(
+            cfg.resolve_path(cfg.validate_cfg.fixed_test_xyz)
+        )
+        if any(dataset.structure_hash(a) in frozen for a in frames):
+            raise ValueError("candidate frames overlap the frozen validation set")
     dataset_path = workdir / "dataset.xyz"
     dft_root = workdir / "dft"
 
@@ -176,12 +187,26 @@ def label_frames(
         done = set(rec["done_dft"])
 
     seen_hashes = dataset.existing_hashes(dataset_path)
+    if rec is not None:
+        intended = set(rec.get("pending_dft", []))
+        intended.update(
+            dataset.structure_hash(a)
+            for a in frames
+            if dataset.structure_hash(a) not in seen_hashes
+        )
+        rec["pending_dft"] = sorted(intended)
+        recovered = intended & seen_hashes
+        done.update(recovered)
+        rec["done_dft"] = sorted(done)
+        manifest.save()
     pending = []
+    scheduled = set()
     for atoms in frames:
         h = dataset.structure_hash(atoms)
-        if h in done or h in seen_hashes:
+        if h in done or h in seen_hashes or h in scheduled:
             continue
         pending.append((h, atoms))
+        scheduled.add(h)
 
     def _finish(h, atoms, parsed):
         nonlocal written
@@ -195,6 +220,7 @@ def label_frames(
         written += dataset.append_frames(
             dataset_path, [atoms], dedup_against=seen_hashes
         )
+        seen_hashes.add(h)
         if rec is not None:
             rec["done_dft"].append(h)
             rec["n_labelled_total"] = len(dataset.existing_hashes(dataset_path))
@@ -204,10 +230,7 @@ def label_frames(
     workers = int(getattr(cfg.dft, "label_workers", 1) or 1)
     workers = min(workers, max(1, len(pending)))
     if workers > 1 and getattr(cfg.dft, "backend", "cp2k") != "mock_foundation":
-        # CP2K runs are independent subprocesses in per-hash dirs; threads just launch
-        # and wait on them. Dataset appends + manifest saves stay in THIS thread
-        # (as_completed loop), so resume bookkeeping is never racy. Completion order
-        # is nondeterministic but frames are keyed by hash — order carries no meaning.
+
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
         print(f"  labelling {len(pending)} frames with {workers} concurrent CP2K runs")

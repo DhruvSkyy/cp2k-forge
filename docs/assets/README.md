@@ -4,10 +4,10 @@ orphan: true
 
 # Vendored report assets
 
-Figures and raw data behind the documentation's case studies, vendored verbatim from
+Figures and raw data behind the documentation's case studies, copied from
 the Report 2 data package ("Report 2 data package: Machine-Learned Interatomic
-Potentials in CP2K", v1.1, 2026-08-13) and its rendered figures. They are **never
-regenerated here**: the package's `scripts/` directory holds the generators, and every
+Potentials in CP2K", v1.1, 2026-08-13) and its rendered figures. Numerical data and figures are preserved; machine-specific paths in two JSON records
+were normalised to `<hpc-work>` when copied. They are **never regenerated here**: the package's `scripts/` directory holds the generators, and every
 CSV row carries a `source` column pointing at the raw run directory it came from.
 
 **License:** figures and data © 2026 Dhruv Sharma, licensed under

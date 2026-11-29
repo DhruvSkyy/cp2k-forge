@@ -70,7 +70,7 @@ usual cause, and more labels are the usual cure
 (`explore.density_min_gcc` / `density_max_gcc` / `clamp_patience`) aborts such cells
 loudly. For early passes on tiny datasets, `train.pair_repulsion: true` (ZBL) guarantees
 the short-range repulsion the data cannot teach; for water, make sure the foundation
-sampler has dispersion (`generator.dispersion: true`) or the liquid evaporates.
+sampler has the intended dispersion treatment (`generator.dispersion: true` in the MP-0 examples).
 
 **Every D3 run segfaults immediately (signal 11, right after the Quickstep banner).**
 Some source builds ship a broken DFTD3 module while everything else works; the input

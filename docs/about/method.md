@@ -3,13 +3,12 @@
 CP2K-FORGE is an automated pipeline that turns a general-purpose MACE foundation model
 (such as MACE-MP-0) into a small, fast, **system-specific** MACE interatomic potential at
 a chosen DFT level of theory. The foundation model is used **only as a structure
-generator**: it proposes diverse, physically-sensible configurations, but all of the
-physics in the final model comes from DFT single points computed by CP2K. The tooling lives
+generator**: it proposes diverse, physically-sensible configurations, and CP2K DFT single points supply all training labels. The tooling lives
 in [the cp2k-forge repository](https://github.com/DhruvSkyy/cp2k-forge).
 
 The design goal is a clean provenance chain: because a fresh, compact model is trained
-from scratch on nothing but DFT labels, its physics is exactly that of the labelling
-functional, with no inherited bias from the foundation model.
+from scratch on nothing but DFT labels, it approximates the chosen DFT reference without inheriting foundation weights.
+Sampling bias, finite-data error and model approximation error remain.
 
 ## What it is, and is not
 
@@ -23,8 +22,8 @@ functional, with no inherited bias from the foundation model.
   fine-tuning (no weights are inherited), and **not** query-by-committee (frames are
   selected at random or for diversity, never by committee disagreement).
 
-The D3 correction on the generator is mandatory for water: raw MACE-MP-0 has no dispersion,
-so the simulated liquid evaporates and the density collapses.
+The water examples add D3 to the MACE-MP-0 sampler. Dispersion treatment must match
+the chosen foundation model; adding it to a model that already includes it can double-count it.
 
 ## The loop
 
@@ -87,9 +86,8 @@ stage across separate jobs (`cp2k-forge --stop-after label`).
 ## A physics caveat worth stating
 
 The equilibrium density of the final model is set by the **training objective**, not by the
-sampling ensemble. Forces are derivatives of the energy at fixed cell and do not constrain
-the stress that fixes the equilibrium volume. A model can therefore fit every force well and
-still predict the wrong pressure, leaving the density as a free direction. If the density (or
+sampling ensemble. Low force error at the sampled volumes does not guarantee accurate stress or pressure.
+A model can fit those forces well and still predict the wrong equilibrium density. If the density (or
 the temperature of maximum density) must be reproduced tightly, train on the stress tensor
 from the start (set `train.stress_weight > 0` and request the stress in the label template);
 no change of sampling ensemble can substitute for that.

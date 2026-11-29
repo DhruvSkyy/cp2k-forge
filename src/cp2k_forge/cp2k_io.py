@@ -13,8 +13,6 @@ from pathlib import Path
 
 from . import units
 
-# The .inp templates ship inside the package (cp2k_forge/templates/), so a pip
-# install carries them; importlib.resources finds them for any install layout.
 _TEMPLATE_DIR = resources.files(__package__) / "templates"
 TEMPLATE = _TEMPLATE_DIR / "dft_singlepoint.inp"
 ATOM_TEMPLATE = _TEMPLATE_DIR / "dft_atom.inp"
@@ -121,7 +119,7 @@ def write_singlepoint_input(atoms, dft, project: str, out_path: str | Path) -> P
     water path) or "hybrid" (PBE0-family + ADMM + truncated Coulomb + CHARGE)."""
     cell = atoms.get_cell().lengths()
     elements = sorted(set(atoms.get_chemical_symbols()))
-    # CP2K D3 damping: "DFTD3" = zero damping; "DFTD3(BJ)" = Becke-Johnson.
+
     d3_suffix = (
         "(BJ)"
         if str(getattr(dft, "d3_damping", "zero")).lower() in ("bj", "becke-johnson")
@@ -133,7 +131,7 @@ def write_singlepoint_input(atoms, dft, project: str, out_path: str | Path) -> P
         rel_cutoff=dft.rel_cutoff_ry,
         eps_scf=dft.eps_scf,
         max_scf=dft.max_scf,
-        functional=dft.functional.upper(),  # CP2K PARAMETRIZATION token, e.g. REVPBE
+        functional=dft.functional.upper(),
         dispersion_ref=dft.dispersion_ref,
         d3_suffix=d3_suffix,
         abc=f"{cell[0]:.6f} {cell[1]:.6f} {cell[2]:.6f}",
@@ -197,8 +195,7 @@ def write_atom_input(
     )
     if getattr(dft, "mode", "gga") == "hybrid":
         _check_hfx_radius(dft, cell)
-        # The atom template hardcodes CHARGE 0: E0 references stay neutral even for
-        # a charged labelling cell, so the charge key is stripped from the args.
+
         text = HYBRID_ATOM_TEMPLATE.read_text().format(
             **common,
             **{k: v for k, v in _hybrid_format_args(dft).items() if k != "charge"},
@@ -297,6 +294,11 @@ def parse_singlepoint_output(out_path: str | Path):
     """
     lines = Path(out_path).read_text().splitlines()
 
+    if any(
+        "SCF run NOT converged" in line or "SCF run not converged" in line
+        for line in lines
+    ):
+        raise ValueError(f"{out_path}: unconverged SCF cannot supply DFT labels")
     energy_ev = _parse_energy(lines)
     forces = _parse_forces(lines)
     stress = _parse_stress(lines)
@@ -310,7 +312,7 @@ def _parse_energy(lines) -> float | None:
     val = None
     for ln in lines:
         if "ENERGY| Total FORCE_EVAL" in ln:
-            val = float(ln.split()[-1])  # Hartree; last occurrence wins
+            val = float(ln.split()[-1])
     return None if val is None else units.hartree_to_ev(val)
 
 
@@ -334,9 +336,9 @@ def _parse_forces(lines):
             continue
         if in_new:
             if not ln.lstrip().startswith("FORCES|"):
-                break  # block ended
+                break
             parts = ln.split()
-            # data rows: FORCES| <idx> fx fy fz |f|  (skip "Atom"/"Sum" header rows)
+
             if len(parts) >= 6 and parts[1].isdigit():
                 fx, fy, fz = float(parts[2]), float(parts[3]), float(parts[4])
                 forces.append([f2e(fx), f2e(fy), f2e(fz)])
@@ -365,7 +367,7 @@ def _parse_stress(lines):
         if "STRESS| Analytical stress tensor" in ln:
             in_block = True
             rows = {}
-            to_gpa = 1.0e-4 if "[bar]" in ln else 1.0  # bar->GPa, else assume GPa
+            to_gpa = 1.0e-4 if "[bar]" in ln else 1.0
             continue
         if in_block:
             parts = ln.split()
@@ -381,13 +383,10 @@ def _parse_stress(lines):
                 break
     if len(rows) != 3:
         return None
-    # Sign: CP2K prints the physics convention (positive trace = system under positive
-    # pressure); ASE/MACE use sigma = +(1/V) dE/deps, where that same state has a
-    # NEGATIVE diagonal. Negate so REF_stress trains with the right sign if
-    # stress_weight is ever enabled.
+
     g = lambda s: -units.stress_gpa_to_ev_per_angstrom3(s * to_gpa)
     xx, xy, xz = rows["x"]
     yx, yy, yz = rows["y"]
     zx, zy, zz = rows["z"]
-    # Voigt: xx, yy, zz, yz, xz, xy (symmetric tensor)
+
     return [g(xx), g(yy), g(zz), g(yz), g(xz), g(xy)]

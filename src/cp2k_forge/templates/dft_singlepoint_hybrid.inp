@@ -1,9 +1,3 @@
-! Hybrid (PBE0-family) single point under ADMM with a truncated Coulomb operator.
-! revPBE0 = PARAMETRIZATION REVPBE, SCALE_X 0.75 + &HF FRACTION 0.25.
-! No stress print: HFX/ADMM stress is version-fragile and stress_weight is 0 in
-! every campaign; parse_singlepoint_output tolerates the missing block.
-! CUTOFF_RADIUS must be < min(cell)/2 for THIS frame (enforced in cp2k_io) and is
-! part of the level of theory — never change it between frames of one campaign.
 &GLOBAL
   PRINT_LEVEL LOW
   PROJECT {project}
@@ -37,7 +31,6 @@
       SCF_GUESS ATOMIC
       &OT
         MINIMIZER DIIS
-        ! Anion SCF stalls: switch to PRECONDITIONER FULL_ALL if OT cycles.
         PRECONDITIONER FULL_SINGLE_INVERSE
       &END OT
       &OUTER_SCF

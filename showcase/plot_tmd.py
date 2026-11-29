@@ -48,7 +48,6 @@ def plot(isobar_tsv: str, out_path: str, window: float = 40.0, mark_expt: bool =
         label="this model",
     )
 
-    # Smooth quadratic through the windowed points for the eye.
     i_max = int(np.argmax(dens))
     mask = np.abs(temps - temps[i_max]) <= window
     if mask.sum() >= 3:

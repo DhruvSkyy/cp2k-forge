@@ -36,6 +36,10 @@ def load_seed(cfg, verbose: bool = False):
 
     file_cell = atoms.get_cell()
     if file_cell.rank == 3:
+        if not np.allclose(file_cell.angles(), [90, 90, 90], atol=1e-6):
+            raise ValueError(
+                "only orthorhombic seed cells are supported; refusing to discard cell angles"
+            )
         lengths = np.asarray(file_cell.lengths(), dtype=float)
         target = np.asarray(cfg.system.cell_abc, dtype=float)
         delta = float(np.max(np.abs(lengths - target)))

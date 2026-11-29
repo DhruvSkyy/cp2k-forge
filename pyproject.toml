@@ -18,8 +18,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Chemistry",
     "Topic :: Scientific/Engineering :: Physics",
 ]
-# Core keeps the torch-free paths usable (config load, CP2K I/O, doctor, tests);
-# MD generation and training need the [train] extra.
+
 dependencies = [
     "numpy",
     "pyyaml",
@@ -28,6 +27,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+dev = ["pytest>=7", "black", "build"]
 train = [
     "mace-torch>=0.3.16",
     "torch-dftd",

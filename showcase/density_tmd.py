@@ -38,10 +38,10 @@ def _fit_tmd(temps, densities, window: float = 40.0):
     i_max = int(np.argmax(densities))
     t0 = temps[i_max]
     mask = np.abs(temps - t0) <= window
-    if mask.sum() < 3:  # widen if too few points in the window
+    if mask.sum() < 3:
         mask = np.ones_like(temps, dtype=bool)
     a, b, c = np.polyfit(temps[mask], densities[mask], 2)
-    if a >= 0:  # no interior maximum -> report the sample peak
+    if a >= 0:
         return float(t0), float(densities[i_max])
     tmd = -b / (2.0 * a)
     rho_max = a * tmd * tmd + b * tmd + c
@@ -72,9 +72,6 @@ def locate_tmd(
         "tmd_k_std": float(tmds.std()) if tmds.size else float("nan"),
         "rho_max_gcc": rho_max,
         "n_points": int(len(temps)),
-        # Kept in the result dict for downstream opt-in overlays only; the default
-        # report compares against the functional's own literature value. A classical-
-        # nuclei simulation should NOT be scored against experiment (error cancellation).
         "experiment_tmd_k": 277.13,
         "revpbe_d3_literature_tmd_k": "~308",
     }

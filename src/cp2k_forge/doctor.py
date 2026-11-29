@@ -22,7 +22,6 @@ from pathlib import Path
 
 from . import cp2k_env
 
-# (import name, pip/display name, required?) — matplotlib is optional (plots only).
 _DEPENDENCIES = [
     ("numpy", "numpy", True),
     ("yaml", "pyyaml", True),
@@ -37,7 +36,7 @@ _DEPENDENCIES = [
 @dataclass
 class Check:
     name: str
-    status: str  # "PASS" | "WARN" | "FAIL" | "SKIP"
+    status: str
     detail: str = ""
     fix: str = ""
 
@@ -91,8 +90,7 @@ def _check_cp2k_binary(cfg) -> Check:
     configured = cp2k_env.configured_binary(cfg.dft if cfg else None)
     resolved = cp2k_env.resolve_binary(cfg.dft if cfg else None)
     if not resolved:
-        # Never silently substitute a variant (psmp vs ssmp changes the launch
-        # command), but DO report what is reachable so the fix is one export away.
+
         on_path = cp2k_env.binaries_on_path()
         hint = (
             "point CP2K_BIN at your CP2K binary, e.g. "
@@ -142,8 +140,7 @@ def _check_cp2k_data(cfg) -> Check:
             hint,
         )
     if source == "derived":
-        # The label stage exports this derived path to the CP2K subprocess, so no
-        # environment setup is needed for a standard install layout.
+
         return Check(
             "cp2k:data",
             "PASS",
@@ -214,9 +211,7 @@ def _check_workdir(cfg, workdir: str | None) -> Check:
     p = Path(target)
     if not p.is_absolute():
         p = Path.cwd() / p
-    # Probe writability WITHOUT creating the workdir: walk up to the nearest existing
-    # ancestor and check it is a writable directory, so a plain --check never leaves a
-    # stray tree behind (the run itself creates the workdir later).
+
     existing = p
     while not existing.exists():
         if existing.parent == existing:
@@ -243,7 +238,7 @@ def _check_trainer(cfg) -> Check:
     configured = getattr(cfg.train, "mace_run_train_bin", "mace_run_train")
     if shutil.which(configured) or Path(configured).exists():
         return Check("train:binary", "PASS", str(configured))
-    # Importable as a module is a usable fallback: the train stage can run it with -m.
+
     if importlib.util.find_spec("mace.cli.run_train") is not None:
         return Check(
             "train:binary",
@@ -301,7 +296,7 @@ def run_checks(
         else:
             checks.append(Check("cp2k", "SKIP", "not needed for this invocation"))
     elif config_path is None and require_cp2k:
-        # Environment-only check (no config): still report CP2K reachability best-effort.
+
         checks.append(_check_cp2k_binary(None))
         checks.append(_check_cp2k_data(None))
 

@@ -22,7 +22,7 @@ extensions = [
 ]
 
 source_suffix = {".md": "markdown"}
-# Docstrings use single backticks for identifiers.
+
 default_role = "code"
 root_doc = "index"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]

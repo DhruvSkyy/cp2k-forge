@@ -17,8 +17,7 @@ def _fmt(x, spec="{}"):
 
 
 def _verdict(ok) -> str:
-    # None = the check RAN but no threshold is configured (distinct from SKIPPED rows,
-    # which say so explicitly with a reason).
+
     if ok is None:
         return "REPORTED"
     return "PASS" if ok else "FAIL"
@@ -34,7 +33,66 @@ def _scorecard_rows(report: dict, pass_rec: dict, prev_rec: dict | None, cfg) ->
     v = cfg.validate_cfg
     rows = []
 
-    # 1. Static test on the fixed test set (gate: no regression vs previous pass).
+    if loop.protocol == "thesis":
+        test = report.get("fixed_test") or {}
+        dimer = report.get("dimer") or {}
+        bootstrap = pass_rec.get("paired_bootstrap") or {}
+        return [
+            (
+                "Promotion",
+                str(
+                    (pass_rec.get("promotion") or {}).get("incumbent_model_path")
+                    or "no incumbent"
+                ),
+                "force improvement, label floor, dimer and stability",
+                str(pass_rec.get("model_path")),
+                (
+                    "ACCEPTED"
+                    if (pass_rec.get("promotion") or {}).get("accepted")
+                    else "NOT ACCEPTED"
+                ),
+            ),
+            (
+                "Frozen force test",
+                f"{test.get('n_frames', 0)} frames",
+                "lower RMSE than incumbent for promotion",
+                str(test.get("force_rmse_mev_ang", "missing")),
+                "REPORTED" if test else "FAIL",
+            ),
+            (
+                "Dimer screen",
+                "O-H at 2 Å, relative to 3 Å",
+                f">= {v.dimer_oh_floor_ev} eV",
+                str((dimer.get("curves_ev", {}).get("OH") or {}).get("2.0", "missing")),
+                _verdict(dimer.get("ok", False)),
+            ),
+            (
+                "Own-model stability",
+                "ASE NVT",
+                "all configured distance floors",
+                str(stab.get("n_frames", 0)) + " frames",
+                _verdict(stab.get("ok", False)),
+            ),
+            (
+                "Label floor",
+                "successful labels this pass",
+                f">= {cfg.subsample.min_frames}",
+                str(pass_rec.get("n_labelled_pass", 0)),
+                _verdict(pass_rec.get("valid_for_promotion", False)),
+            ),
+            (
+                "Paired bootstrap",
+                f"{loop.bootstrap_replicates} resamples; seed {loop.bootstrap_seed}",
+                f"84th percentile < {loop.plateau_mev_ang} meV/Å for {loop.bootstrap_consecutive_passes} pairs",
+                str(bootstrap.get("ci68", "unavailable")),
+                (
+                    "WITHIN BAND"
+                    if bootstrap.get("within_threshold")
+                    else "NOT WITHIN BAND"
+                ),
+            ),
+        ]
+
     if "test_force_pct" in s:
         prev_pct = None
         if prev_rec:
@@ -67,7 +125,6 @@ def _scorecard_rows(report: dict, pass_rec: dict, prev_rec: dict | None, cfg) ->
             )
         )
 
-    # 2. Stability MD (geometric blow-up check on the spot-check trajectory).
     if stab:
         rows.append(
             (
@@ -83,7 +140,6 @@ def _scorecard_rows(report: dict, pass_rec: dict, prev_rec: dict | None, cfg) ->
             )
         )
 
-    # 3. On-policy spot-check (AML force score on the model's own dynamics).
     if "force_rmse_pct" in s:
         thr_parts = []
         if loop.force_score_converged_pct is not None:
@@ -105,7 +161,6 @@ def _scorecard_rows(report: dict, pass_rec: dict, prev_rec: dict | None, cfg) ->
             )
         )
 
-    # 4. Density probe vs anchor + promotion window.
     rho = raw.get("density_gcc")
     if rho is not None:
         window = loop.promote_density_window_gcc
@@ -124,7 +179,6 @@ def _scorecard_rows(report: dict, pass_rec: dict, prev_rec: dict | None, cfg) ->
     else:
         rows.append(("4. Density probe (NPT)", "-", "-", "-", "SKIPPED (probe failed)"))
 
-    # 5. RDF: self-convergence vs previous pass (+ external ref and anchor if present).
     if "rdf_prev_pct" in conv:
         ok = (
             conv["rdf_prev_pct"] >= loop.rdf_converged_pct
@@ -174,7 +228,6 @@ def _scorecard_rows(report: dict, pass_rec: dict, prev_rec: dict | None, cfg) ->
             )
         )
 
-    # 6. VDOS: self-convergence + NVE energy conservation.
     if "vdos_prev_pct" in conv:
         ok = (
             conv["vdos_prev_pct"] >= loop.vdos_converged_pct
@@ -232,7 +285,6 @@ def _scorecard_rows(report: dict, pass_rec: dict, prev_rec: dict | None, cfg) ->
             )
         )
 
-    # 7. AML-package cross-score (Christoph's own code).
     aml = report.get("aml") or {}
     if "rdf_prev_pct" in aml:
         rows.append(
@@ -308,7 +360,7 @@ def write_pass_scorecard(
     out.write_text(
         render_pass_scorecard(report, pass_rec, prev_rec, cfg, pass_index),
         encoding="utf-8",
-    )  # job locale is ASCII; scorecards use em-dashes
+    )
     return out
 
 

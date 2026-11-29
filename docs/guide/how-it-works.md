@@ -26,7 +26,7 @@ fires. This page walks the loop stage by stage and names the module that owns ea
 
 Sampling produces the pool from which expensive DFT labels are drawn. Early passes use
 the foundation model (with D3 dispersion where the system needs it; raw MACE-MP-0 has
-none and liquid water evaporates without it). Later passes sample with the newest
+none; verify dispersion treatment when choosing another sampler). Later passes sample with the newest
 compact model, which keeps labels close to the region where the final model will
 actually run. With the promotion gate on (`loop.promote_min_force_pct > 0`), only a
 model that passed it may sample; until one does, the foundation model keeps sampling.
@@ -97,7 +97,7 @@ Validation separates three different jobs, and keeping them separate is the desi
   itself. Force error alone is not enough, because unstable dynamics can hide behind a
   good aggregate force score.
 - **Stopping** (may the campaign end?) is a plateau or diminishing-returns rule on
-  held-out force RMSE, or the pass budget. The thesis results additionally used a
+  held-out force RMSE, or the pass budget. The opt-in thesis protocol implements a
   dimer screen and a paired-bootstrap rule; see [Validation and gates](validation.md).
 - **Diagnostics** (how good is it, physically?) are RDF and VDOS comparisons, reported
   after deployment but never used as gates.

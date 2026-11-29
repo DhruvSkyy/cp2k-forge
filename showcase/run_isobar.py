@@ -53,9 +53,7 @@ def run_npt_ase(cfg, model_path: str, seed_atoms, temperature_k: float):
         model_paths=model_path, device=cfg.train.device, default_dtype="float32"
     )
     MaxwellBoltzmannDistribution(atoms, temperature_K=temperature_k)
-    # The isobar is an observable-bearing run: cfg.showcase.barostat defaults to "mtk"
-    # (canonical NPT) — Berendsen would suppress the very fluctuations the error bar
-    # is built from.
+
     dyn = make_npt_dyn(
         atoms,
         cfg.showcase.timestep_fs,

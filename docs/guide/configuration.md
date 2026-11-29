@@ -89,7 +89,7 @@ GGA path byte-identical. Full walk-through: [Hybrid DFT](hybrid-dft.md).
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `model` | `mace-mp-0` | foundation model name or a path to a `.model` file |
-| `dispersion` | true | add D3 to the foundation calculator; mandatory for water with MP-0 (no dispersion of its own → the liquid evaporates) |
+| `dispersion` | true | add D3 to the foundation calculator; used in the MP-0 water examples; avoid double-counting with other samplers |
 | `device` | `cpu` | `cuda` on a GPU node (`gpu` is accepted and normalised) |
 | `engine` | `ase` | `ase` runs anywhere with mace-torch; `cp2k-backend` runs trained-model MD inside CP2K (needs a metatomic-enabled build; raises an actionable error without one) |
 | `enable_cueq` | false | cuEquivariance kernels for torch-side MD; silently off if the packages are missing |
@@ -202,3 +202,20 @@ GGA path byte-identical. Full walk-through: [Hybrid DFT](hybrid-dft.md).
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `workdir` | `runs/water_tmd` | output directory; overridden by `--workdir` or `CP2K_FORGE_WORKDIR` (point it at scratch on a cluster) |
+
+## Thesis protocol fields
+
+The [validation guide](validation.md#thesis-protocol) specifies the complete behavior.
+Existing configurations default to `loop.protocol: legacy`.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `loop.protocol` | legacy | Select `thesis` explicitly for new campaigns |
+| `loop.plateau_mev_ang` | 2.0 | Strict upper bound on the bootstrap improvement interval |
+| `loop.bootstrap_replicates` | 10000 | Paired frame resamples |
+| `loop.bootstrap_seed` | 20260802 | Reproducible resampling seed |
+| `loop.bootstrap_consecutive_passes` | 2 | Required adjacent comparisons; at least two |
+| `validate.dimer_oh_floor_ev` | null | Explicit O–H energy floor at 2 Å relative to 3 Å |
+
+Thesis mode requires a frozen, independently labelled test set, real CP2K labels,
+H and O, enabled stability validation and an explicit finite dimer floor.

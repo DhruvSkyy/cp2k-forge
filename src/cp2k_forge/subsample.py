@@ -25,7 +25,7 @@ def frame_descriptor(atoms, r_max: float = 6.0, nbins: int = 60):
     dists = d[iu]
     dists = dists[dists < r_max]
     hist, _ = np.histogram(dists, bins=nbins, range=(0.0, r_max), density=False)
-    # Normalise by atom count so descriptors are comparable across box sizes.
+
     return hist.astype(float) / float(n)
 
 
@@ -43,25 +43,29 @@ def farthest_point_sample(
 
     X = np.asarray(descriptors, dtype=float)
     m = len(X)
+    if n_select <= 0 or m == 0:
+        return []
     if n_select >= m:
         return list(range(m))
 
     if seed_descriptors is not None and len(seed_descriptors):
         S = np.asarray(seed_descriptors, dtype=float)
         min_d = np.full(m, np.inf)
-        for s in S:  # row-wise to keep memory flat for big datasets
+        for s in S:
             min_d = np.minimum(min_d, np.linalg.norm(X - s, axis=1))
         selected: list[int] = []
     else:
-        # Seed from the frame farthest from the centroid (deterministic, no RNG).
+
         centroid = X.mean(axis=0)
         first = int(np.argmax(np.linalg.norm(X - centroid, axis=1)))
         selected = [first]
         min_d = np.linalg.norm(X - X[first], axis=1)
+    min_d[selected] = -np.inf
     while len(selected) < n_select:
         nxt = int(np.argmax(min_d))
         selected.append(nxt)
         min_d = np.minimum(min_d, np.linalg.norm(X - X[nxt], axis=1))
+        min_d[selected] = -np.inf
     return selected
 
 

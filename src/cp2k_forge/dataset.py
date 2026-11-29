@@ -16,7 +16,6 @@ import hashlib
 from pathlib import Path
 from typing import Iterable
 
-# MACE-standard key names — keep these in lock-step with TrainConfig.*_key.
 ENERGY_KEY = "REF_energy"
 FORCES_KEY = "REF_forces"
 STRESS_KEY = "REF_stress"
@@ -90,7 +89,13 @@ def has_labels(
     return energy_key in atoms.info and forces_key in atoms.arrays
 
 
-def split_train_valid(path: str | Path, valid_fraction: float, seed: int = 0):
+def split_train_valid(
+    path: str | Path,
+    valid_fraction: float,
+    seed: int = 0,
+    energy_key: str = ENERGY_KEY,
+    forces_key: str = FORCES_KEY,
+):
     """Deterministic train/validation split of a labelled dataset.
 
     Returns (train_frames, valid_frames). The split is seeded so a resumed run
@@ -98,7 +103,7 @@ def split_train_valid(path: str | Path, valid_fraction: float, seed: int = 0):
     """
     import random
 
-    frames = [a for a in read_frames(path) if has_labels(a)]
+    frames = [a for a in read_frames(path) if has_labels(a, energy_key, forces_key)]
     rng = random.Random(seed)
     rng.shuffle(frames)
     n_valid = max(1, int(round(valid_fraction * len(frames)))) if frames else 0

@@ -128,8 +128,7 @@ def _cell_specs(ex, seed_atoms, pass_index: int, warmstart_dir: Path | None = No
                     seed = _scaled(seed_atoms, dscale)
                 if ex.deuterium_masses:
                     _set_deuterium(seed)
-                # Deterministic per-cell velocity seed; includes the pass so a later
-                # pass never replays the previous pass's initial conditions.
+
                 vseed = ex.velocity_seed_base + pass_index * 100000 + cell_counter
                 tag = f"explore_pass{pass_index}_{key}"
                 specs.append(
@@ -201,9 +200,7 @@ def _postprocess_cell(ex, spec, raw, run_info, md_wall):
                 raw, interval, ex.target_uncorrelated
             )
         else:
-            # A clamp-aborted cell with NO in-window frames is the worst undersample,
-            # not a free pass: count its full quota short so on_undersample=fail
-            # still triggers.
+
             frames, interval, tau_fs, n_avail = [], 1, None, 0
         shortfall = max(0, ex.target_uncorrelated - len(frames))
     else:
@@ -232,8 +229,7 @@ def _postprocess_cell(ex, spec, raw, run_info, md_wall):
         "sample_every_steps": ex.sample_every,
         "md_wall_s": round(md_wall, 1),
     }
-    # Warm-start cache: this cell's final raw frame seeds the same cell next pass.
-    # Only healthy cells update (a clamped/empty run leaves the previous cache).
+
     wdir = spec.get("warmstart_dir")
     if wdir and raw and not record["clamp_aborted"]:
         from ase.io import write as _ase_write
@@ -293,25 +289,19 @@ def generate_frames(
     out_dir.mkdir(parents=True, exist_ok=True)
     ex = cfg.explore
     is_npt = ex.ensemble.upper() == "NPT"
-    # Warm-start cache lives beside the passes (pass-independent cell keys). Safe by
-    # construction: only gate-passing explorers (or the foundation) ever reach
-    # generate, so every cached frame came from a trusted sampler; clamp-aborted
-    # cells never update it (below).
+
     warmstart_dir = None
     if getattr(ex, "warm_start_cells", False):
         warmstart_dir = Path(out_dir).parent / "warmstart"
         warmstart_dir.mkdir(parents=True, exist_ok=True)
-    # Symmetrix rundirs must live on the SHARED filesystem: the engine's tempdir
-    # default lands on node-local /tmp, unreadable post-mortem (live: three
-    # SIGABRT crashes with no readable md.out).
+
     if isinstance(engine, CP2KSymmetrixEngine) and engine.run_root is None:
         engine.run_root = Path(out_dir) / "symmd"
     specs = _cell_specs(ex, seed_atoms, pass_index, warmstart_dir)
 
     workers = min(int(getattr(ex, "md_workers", 1) or 1), len(specs))
     if isinstance(engine, CP2KSymmetrixEngine):
-        # ONE Kokkos-CUDA process per GPU: N>1 concurrent cp2k.ssmp clients per device
-        # SIGABRT (live, 3x); single-per-GPU is canary-proven with and without MPS.
+
         try:
             import torch
 
@@ -348,7 +338,7 @@ def generate_frames(
                     "default_dtype": engine.default_dtype,
                     "enable_cueq": getattr(engine, "enable_cueq", False),
                 }
-            # dispersion was already ANDed with is_foundation in the parent engine
+
             payloads.append((i, spec, ex, eng_type, eng_kw))
         print(
             f"  generate: {len(specs)} cells across {workers} workers "
@@ -392,10 +382,7 @@ def generate_frames(
     total_shortfall = sum(r["shortfall"] for r in records)
     total_kept = sum(r["n_uncorrelated"] for r in records)
     if total_shortfall > 0 and ex.on_undersample == "fail" and total_kept >= 20:
-        # Partial-cell loss (e.g. an extreme-pressure cell clamped mid-run) with a
-        # still-ample decorrelated pool (>= 2x the 10 labels/pass) is degraded, not
-        # invalid: the shortfall is on record in decorr.json and the surviving
-        # frames are as uncorrelated as ever. Hard-fail only on a truly thin pool.
+
         print(
             f"  WARNING: {total_shortfall} frames short across "
             f"{sum(1 for r in records if r['shortfall'])} cells, but pool has "

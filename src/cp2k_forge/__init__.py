@@ -26,5 +26,5 @@ from importlib.metadata import PackageNotFoundError, version as _dist_version
 
 try:
     __version__ = _dist_version("cp2k-forge")
-except PackageNotFoundError:  # a bare checkout on sys.path without an install
+except PackageNotFoundError:
     __version__ = "0+unknown"

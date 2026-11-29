@@ -31,3 +31,8 @@ Behaviour worth knowing:
   `max_passes` budget. The final model path prints last.
 - Environment variables: the complete table lives in
   [CP2K as a dependency](../getting-started/cp2k-dependency.md#the-environment-variables).
+
+Training completion persists a separate `validate` stage. An interrupted validation
+run resumes with the saved model rather than training again. With the thesis protocol,
+the final CLI output names the accepted model, which may differ from the last trained
+candidate; no accepted model is reported when every candidate failed its gates.

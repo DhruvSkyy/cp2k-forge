@@ -1,8 +1,3 @@
-# Deploy the documentation site to GitHub Pages, on demand.
-#
-# Dispatch-gated on purpose: the repository is public and Pages is live at
-# https://www.dhruvs.com/cp2k-forge/, but docs only redeploy when explicitly
-# triggered (Actions tab -> docs-deploy -> Run workflow), not on every push.
 name: docs-deploy
 
 on:

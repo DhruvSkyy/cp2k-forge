@@ -9,7 +9,7 @@ State shape::
     {
       "config_path": "...",
       "current_pass": 2,
-      "stage": "label",            # generate | subsample | label | train | converged
+      "stage": "label",            # generate | subsample | label | train | validate | converged
       "passes": [
          {"index": 1,
           "model_path": ".../pass1/model.model",
@@ -32,7 +32,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-STAGES = ("generate", "subsample", "label", "train", "converged")
+STAGES = ("generate", "subsample", "label", "train", "validate", "converged")
 
 
 class Manifest:
@@ -40,14 +40,13 @@ class Manifest:
         self.path = Path(path)
         self.state = state
 
-    # ---- lifecycle -------------------------------------------------------
     @classmethod
     def load_or_init(cls, path: str | Path, config_path: str) -> "Manifest":
         p = Path(path)
         if p.exists():
             return cls(p, json.loads(p.read_text()))
         state = {
-            "schema_version": 2,  # informational; every reader tolerates absence
+            "schema_version": 3,
             "config_path": str(config_path),
             "current_pass": 1,
             "stage": "generate",
@@ -72,7 +71,6 @@ class Manifest:
             if os.path.exists(tmp):
                 os.remove(tmp)
 
-    # ---- accessors -------------------------------------------------------
     @property
     def current_pass(self) -> int:
         return self.state["current_pass"]
@@ -99,8 +97,8 @@ class Manifest:
             "density_gcc": None,
             "pending_dft": [],
             "done_dft": [],
-            "validation": None,  # AML-style scorecard (validate.validate_model)
-            "timings": {},  # per-stage wall/CPU seconds (cp2k_forge.timing)
+            "validation": None,
+            "timings": {},
         }
         self.state["passes"].append(rec)
         return rec
@@ -127,6 +125,13 @@ class Manifest:
         promote_min_force_pct == 0 disables the gate: the literal previous model is used,
         the legacy behaviour.
         """
+        if getattr(loop_cfg, "protocol", "legacy") == "thesis":
+            from .protocol import accepted_record
+
+            record = accepted_record(
+                [r for r in self.state["passes"] if r["index"] < self.current_pass]
+            )
+            return record["model_path"] if record else None
         min_pct = getattr(loop_cfg, "promote_min_force_pct", 0.0) or 0.0
         if min_pct <= 0:
             return self.previous_model_path()
@@ -155,7 +160,6 @@ class Manifest:
             return model
         return None
 
-    # ---- transitions -----------------------------------------------------
     def set_stage(self, stage: str) -> None:
         if stage not in STAGES:
             raise ValueError(f"unknown stage {stage!r}")
@@ -257,6 +261,26 @@ class Manifest:
                                 fraction) over the previous pass -- the data-efficiency
                                 stop: extra labels are not buying accuracy (0 disables it)
         """
+        if getattr(loop_cfg, "protocol", "legacy") == "thesis":
+            from .protocol import accepted_record, convergence, quality_ok
+
+            records = sorted(self.state["passes"], key=lambda r: r["index"])
+            for i, record in enumerate(records):
+                prior = accepted_record(records[:i])
+                chosen = accepted_record(records[: i + 1])
+                record["promotion"] = {
+                    "accepted": chosen is record,
+                    "incumbent_model_path": prior["model_path"] if prior else None,
+                    "quality_ok": quality_ok(record),
+                    "label_floor_ok": record.get("valid_for_promotion", False),
+                }
+            result = convergence(self.state["passes"], loop_cfg)
+            accepted = accepted_record(self.state["passes"])
+            self.state["accepted_model_path"] = (
+                accepted["model_path"] if accepted else None
+            )
+            self.save()
+            return "plateau" if result else False
         passes = sorted(self.state["passes"], key=lambda r: r["index"])
         if len(passes) < 2:
             return False
@@ -270,10 +294,6 @@ class Manifest:
             ):
                 return "plateau"
 
-        # Diminishing returns: prefer the fixed-test RMSE (constant yardstick) when the
-        # validation recorded one, else the held-out RMSE as before. This is a STOP
-        # signal, never convergence — it bypasses the quality gates by construction,
-        # so the caller must record it via mark_stopped, not mark_converged.
         def _rmse(rec):
             val = rec.get("validation") or {}
             raw = val.get("raw") or {}

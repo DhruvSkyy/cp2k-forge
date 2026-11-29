@@ -1,26 +1,14 @@
-# SELF-TEST config — prove your install works on ANY machine, with NO CP2K and NO GPU.
-#
-# Labels come from the foundation calculator (dft.backend=mock_foundation), not DFT, so the
-# whole loop (generate -> subsample -> label -> train -> validate) runs using only the
-# Python dependencies. This is plumbing only, never science. It needs mace-torch + ase
-# installed; MACE-MP-0 downloads once on first use.
-#
-#   cp2k-forge --config configs/smoke.yaml
-#
-# Expected: one pass completes, a model trains, a held-out force RMSE prints, and
-# <workdir>/manifest.json is written. Runtime is a couple of minutes on a laptop CPU.
-
 system:
   name: watersmoke
-  seed_xyz: ../examples/water32.xyz   # 32 H2O box shipped with the repo
+  seed_xyz: ../examples/water32.xyz
   elements: [H, O]
   cell_abc: [9.8528, 9.8528, 9.8528]
 
 dft:
-  backend: mock_foundation    # THE point of this config: no CP2K required
+  backend: mock_foundation
   mock_model: mace-mp-0
   mock_device: cpu
-  functional: revPBE          # unused by the mock backend, kept for template rendering
+  functional: revPBE
   dispersion_ref: revPBE
   d3_damping: zero
 
@@ -33,7 +21,7 @@ explore:
   temperatures_k: [300]
   density_scales: [1.0]
   ensemble: NPT
-  barostat: mtk               # exercises the MTK path (falls back to ase.md.npt.NPT on old ASE)
+  barostat: mtk
   nvt_thermostat: bussi
   steps: 400
   timestep_fs: 0.5
@@ -41,13 +29,13 @@ explore:
   equilibration_steps: 40
   pressure_bar: 1.0
   compressibility_au: 4.57e-5
-  density_min_gcc: 0.5        # lenient clamp for the smoke (foundation model is stable)
+  density_min_gcc: 0.5
   density_max_gcc: 1.5
   clamp_patience: 5
   sample_mode: decorrelation
   decorrelation_observable: hbond
   target_uncorrelated: 5
-  min_sample_every_fs: 20.0   # tiny floor so a short run still yields a few frames
+  min_sample_every_fs: 20.0
   on_undersample: warn
 
 subsample:
@@ -60,14 +48,14 @@ train:
   mace_run_train_bin: mace_run_train
   device: cpu
   seed: 1
-  num_channels: 16            # tiny model — this is a plumbing test, not an accuracy run
+  num_channels: 16
   max_ell: 1
   r_max: 4.0
   num_interactions: 2
   batch_size: 2
   max_num_epochs: 5
   valid_fraction: 0.25
-  e0s_mode: isolated          # mock backend computes foundation-model atom E0s (no CP2K)
+  e0s_mode: isolated
   energy_key: REF_energy
   forces_key: REF_forces
   stress_key: REF_stress
@@ -86,9 +74,9 @@ validate:
   validate_previous_model: false
   rdf_ref_xyz: null
   vdos_ref_npy: null
-  rdf_r_max: 4.5              # < L/2 for the 32-water smoke box
+  rdf_r_max: 4.5
   rdf_nbins: 90
-  vdos_enabled: false        # skip the extra NVE leg — keeps the self-test fast
+  vdos_enabled: false
   density_probe_steps: 200
   density_probe_temperature_k: 300.0
 
@@ -100,4 +88,4 @@ showcase:
   timestep_fs: 0.5
   barostat: mtk
 
-workdir: runs/smoke          # relative to the current directory
+workdir: runs/smoke

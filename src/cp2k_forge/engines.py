@@ -4,7 +4,7 @@ The explore/showcase MD is run behind one interface so the propagator can change
 without touching the pipeline. Two implementations:
 
   ASEMaceEngine        ASE dynamics driven by a MACE model (mace-torch). The MVP path.
-                       The foundation generator adds D3 dispersion (mandatory for water);
+                       The foundation generator adds D3 dispersion (used in the water examples);
                        a trained model does NOT (revPBE-D3 physics is already in its labels).
 
   CP2KMetatomicEngine  MD inside CP2K via the &METATOMIC backend — the integrated/"platform"
@@ -20,7 +20,6 @@ import abc
 import os
 from pathlib import Path
 
-# Canonical foundation-model size aliases accepted by mace.calculators.mace_mp.
 _MP_ALIASES = {"mace-mp-0": "medium", "mp-0": "medium", "mace-mp": "medium"}
 
 
@@ -149,11 +148,7 @@ class MDEngine(abc.ABC):
 
 
 class ASEMaceEngine(MDEngine):
-    # float32 is the default for SAMPLING MD: every kept structure is relabelled by DFT
-    # (or scored by a float64 calculator), so sampler precision buys nothing — and
-    # float64 measured 271 ms/step on an A100 (canary), turning one generate stage into
-    # ~19 h. Force/energy SCORING paths must keep constructing their own float64
-    # calculators (fixed_test_eval does).
+
     def __init__(
         self,
         model: str,
@@ -264,8 +259,7 @@ class ASEMaceEngine(MDEngine):
         eq_steps = int(equilibration_steps or 0)
         production_steps = max(0, steps - eq_steps)
         if is_npt:
-            # Equilibration always relaxes under Berendsen (fast, and discarded anyway);
-            # production switches to the requested barostat.
+
             eq_dyn = make_npt_dyn(
                 work,
                 timestep_fs,
@@ -321,12 +315,12 @@ class ASEMaceEngine(MDEngine):
                     state["bad"] += 1
                     if state["bad"] >= clamp_patience:
                         state["stop"] = True
-                    return  # drop the out-of-window frame
+                    return
                 state["bad"] = 0
             frames.append(snap)
 
         prod_dyn.attach(maybe_sample, interval=1)
-        # Run in chunks so a clamp violation can abort promptly.
+
         chunk = max(1, sample_every)
         done = 0
         while done < production_steps and not state["stop"]:
@@ -434,10 +428,7 @@ class CP2KSymmetrixEngine(MDEngine):
         extra_env: dict | None = None,
     ):
         self.model_json = str(model_json)
-        # The metatomic/&SYMMETRIX-enabled CP2K binary. There is no portable default:
-        # point CP2K_BACKEND_BIN (or pass cp2k_bin) at a CP2K built with the MACE
-        # backend. A missing build is an actionable error rather than a silent
-        # fallback.
+
         self.cp2k_bin = (
             cp2k_bin
             or os.environ.get("CP2K_BACKEND_BIN")
@@ -458,15 +449,13 @@ class CP2KSymmetrixEngine(MDEngine):
 
     def _env(self) -> dict:
         env = dict(os.environ)
-        # Backend-specific shared libraries (torch, CUDA, BLAS) come from the caller's
-        # environment; append SYMMETRIX_LD_LIBRARY_PATH if set rather than hardcoding
-        # any site-specific paths.
+
         extra = os.environ.get("SYMMETRIX_LD_LIBRARY_PATH")
         if extra:
             env["LD_LIBRARY_PATH"] = ":".join([extra, env.get("LD_LIBRARY_PATH", "")])
         if self.omp_threads:
             env["OMP_NUM_THREADS"] = str(self.omp_threads)
-        # "cuda:1"-style device pins the subprocess to one GPU (worker round-robin).
+
         if str(self.device).startswith("cuda:"):
             env["CUDA_VISIBLE_DEVICES"] = str(self.device).split(":", 1)[1]
         env.update(self.extra_env)
@@ -546,10 +535,7 @@ class CP2KSymmetrixEngine(MDEngine):
                     env=self._env(),
                 )
             except subprocess.CalledProcessError:
-                # A mid-MD physics blow-up (e.g. FIST's EMAX_SPLINE abort when an
-                # extrapolating model collapses a cell) is a CLAMP event, not a
-                # pipeline crash: salvage the frames written so far and flag the
-                # cell — mirroring the ASE engine's in-flight clamp behaviour.
+
                 md_crashed = True
 
         traj = rundir / "symmd-pos-1.xyz"
@@ -565,17 +551,11 @@ class CP2KSymmetrixEngine(MDEngine):
         cells = self._parse_cells(rundir / "symmd-1.cell")
         steps_idx = self._parse_traj_steps(rundir / "symmd-pos-1.xyz")
 
-        # Confirmed failure mode (2026-07-15 canary): exported forces match mace-torch
-        # to 0.01 meV/A, but negative-pressure legs cavitate (metastable stretched
-        # liquid; stronger tension = earlier nucleation), the NPT cell runs away and
-        # CP2K aborts in get_nhc_energies. The filter below drops those frames; the
-        # clamp event is the caller's signal that the leg ended early by physics.
         kept = []
         consecutive_out = 0
         clamp_aborted = False
         for i, f in enumerate(frames):
-            # True MD step from the trajectory comment ("i = N, time = ..."); CP2K
-            # includes step 0, so inferring i*sample_every would be off by one.
+
             step = (
                 steps_idx[i]
                 if steps_idx and i < len(steps_idx)
@@ -608,7 +588,7 @@ class CP2KSymmetrixEngine(MDEngine):
             "rundir": str(rundir),
         }
         if kept and not clamp_aborted:
-            shutil.rmtree(rundir, ignore_errors=True)  # keep dir only for post-mortem
+            shutil.rmtree(rundir, ignore_errors=True)
             self.last_run_info["rundir"] = None
         return kept
 
@@ -657,6 +637,4 @@ class CP2KSymmetrixEngine(MDEngine):
         return np.asarray(rows) if rows else None
 
 
-# Backward-compatible alias: the old stub's name (dead code path) now points at the
-# working engine; showcase code referring to CP2KMetatomicEngine keeps importing.
 CP2KMetatomicEngine = CP2KSymmetrixEngine

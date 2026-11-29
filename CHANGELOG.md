@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add an opt-in thesis protocol with explicit dimer and stability promotion checks,
+  paired frame-bootstrap convergence, frozen reference identities and recorded settings.
+- Keep legacy configurations compatible and distinguish the new protocol from archived runs.
+- Persist the validation stage so interrupted validation does not retrain a model.
+- Reject empty or non-finite stability trajectories, invalid DFT labels and skewed seed cells.
+- Fix relative subprocess paths, interrupted label bookkeeping and repeated FPS selections.
+- Rewrite the introduction around the research, add provenance and contributor guidance,
+  and remove explanatory comments while retaining docstrings and functional directives.
 - The own-MD stability check now applies to any chemistry: `validate.stability_min_any_ang`
   (default 0.5 Å) bounds the closest approach of any two atoms. Before, a system without
   oxygen passed the check without testing anything. The O-O / O-H floors still apply

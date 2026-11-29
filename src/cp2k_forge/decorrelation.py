@@ -45,7 +45,7 @@ def hbond_count(
         d_oh = dist[h, o_idx]
         donor = o_idx[int(np.argmin(d_oh))]
         if dist[h, donor] > r_oh_cov:
-            continue  # not covalently bound (rare)
+            continue
         acceptors = o_idx[(dist[h, o_idx] <= r_ha) & (o_idx != donor)]
         if acceptors.size == 0:
             continue
@@ -60,8 +60,7 @@ def hbond_count(
 
 
 def _potential_energy(atoms) -> float:
-    # Sampled frames have their calculator stripped; the engine stores the MD potential
-    # energy in info so the "energy" observable works without a recompute.
+
     if "md_epot_ev" in atoms.info:
         return float(atoms.info["md_epot_ev"])
     try:
@@ -106,7 +105,7 @@ def _acf_fft(x):
         return np.ones(1)
     f = np.fft.rfft(x, 2 * n)
     acf = np.fft.irfft(f * np.conj(f))[:n]
-    acf /= np.arange(n, 0, -1)  # unbiased: divide lag k by (n-k) samples
+    acf /= np.arange(n, 0, -1)
     if acf[0] == 0:
         return np.ones(1)
     return acf / acf[0]
@@ -148,9 +147,7 @@ def subsample_interval(
     tau_fs = autocorr_time(series, timestep_fs, stride_steps)
     window_fs = max(0, len(series) - 1) * stride_steps * timestep_fs
     tau_reliable = bool(window_fs >= 20.0 * tau_fs) if tau_fs > 0 else True
-    # The floor is AUTHORITATIVE when tau is unreliable (window < 20*tau): a windowed
-    # estimate there cannot be trusted to widen the stride, and letting it do so is
-    # what turns one slow cell into a deterministic undersample abort.
+
     interval_fs = max(2.0 * tau_fs, floor_fs) if tau_reliable else floor_fs
     frame_dt_fs = stride_steps * timestep_fs
     interval_frames = max(1, math.ceil(interval_fs / frame_dt_fs))

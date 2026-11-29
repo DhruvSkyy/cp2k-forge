@@ -138,3 +138,9 @@ and the stage timers.
 ```{eval-rst}
 .. automodule:: cp2k_forge.timing
 ```
+
+### Thesis protocol
+
+```{eval-rst}
+.. automodule:: cp2k_forge.protocol
+```

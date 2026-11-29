@@ -14,7 +14,8 @@ abstract: >-
   small MACE is trained from scratch on those labels, iterating under
   force-accuracy and own-MD stability checks until a stop rule fires.
   Developed for the MPhil thesis "Machine-Learned Interatomic Potentials in
-  CP2K" (University of Cambridge, 2026).
+  CP2K with GPU Acceleration, MACE Integration and CP2K-FORGE for Domain-Specific
+  Models" (University of Cambridge, 2026).
 keywords:
   - machine-learned interatomic potentials
   - CP2K

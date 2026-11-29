@@ -23,7 +23,6 @@ import json
 import subprocess
 from pathlib import Path
 
-# Ground-state multiplicities for the isolated-atom calculations. Extend as systems grow.
 ATOM_MULTIPLICITY = {
     "H": 2,
     "C": 3,
@@ -50,6 +49,7 @@ def _atom_energy_cp2k(element: str, cfg, run_dir: Path) -> float:
         )
     centre = [0.5 * c for c in cfg.system.cell_abc]
     atoms = Atoms(element, positions=[centre], cell=cfg.system.cell_abc, pbc=True)
+    run_dir = run_dir.resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
     inp = cp2k_io.write_atom_input(
         atoms,
@@ -59,7 +59,7 @@ def _atom_energy_cp2k(element: str, cfg, run_dir: Path) -> float:
         out_path=run_dir / "dft.inp",
     )
     out = run_dir / "dft.out"
-    parsed = label._try_parse_existing(run_dir)  # resume-reuse (incl. mainLog.out)
+    parsed = label._try_parse_existing(run_dir)
     if parsed is None:
         cmd = label._cp2k_command(inp, out, cfg.dft)
         with open(out, "w") as fh:

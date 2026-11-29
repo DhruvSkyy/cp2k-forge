@@ -4,14 +4,19 @@
 ![python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-Train a small, fast [MACE](https://github.com/ACEsuit/mace) potential for your own
-system, using only [CP2K](https://www.cp2k.org) DFT labels.
+A compact MACE potential for the system you actually want to simulate, trained on
+CP2K DFT labels.
 
-You describe the system in one YAML file. A foundation model (such as MACE-MP-0) runs
-short MD to propose structures, CP2K computes a DFT single point on a few of them, and a
-compact MACE is trained from scratch on those labels. The loop repeats until extra labels
-stop improving the model. The foundation model's own energies are never used, so the
-final potential matches the DFT level you chose, and no ab initio MD is needed.
+During my MPhil, work on running learned potentials inside CP2K led to a practical
+question: how much work does it take to build a small model for one system? Forge
+uses a foundation model to explore structures, labels selected frames with CP2K,
+and trains a compact potential from those labels.
+
+The difficult part was deciding when a model was useful. Some early water models
+had good force scores and collapsed in their own dynamics. The thesis protocol
+therefore combines force accuracy, a short-range dimer screen and own-model MD.
+The water and fluoride results below are promising worked examples; new systems
+need their own validation.
 
 **Documentation: https://www.dhruvs.com/cp2k-forge/**
 
@@ -38,7 +43,7 @@ Or into your own environment: `pip install -e ".[train,plot]"`. On a GPU node pa
 CUDA wheel tag for your driver, e.g. `./install.sh --cuda cu124`. The package is not on
 PyPI yet.
 
-## Try it in two minutes
+## Try the pipeline without CP2K
 
 No CP2K or GPU needed. The smoke config replaces DFT with mock labels so you can check
 the whole loop runs:
@@ -94,6 +99,26 @@ vs 64.6 meV/Å on shared frames) and fluoride in water with 64 labels (committee
 figures and raw data are on the
 [Results pages](https://www.dhruvs.com/cp2k-forge/case-studies/).
 
+## Thesis protocol
+
+Existing configurations retain their original stopping rules. For a new campaign,
+select `loop.protocol: thesis`, supply a separate frozen DFT-labelled test set, and
+set `validate.dimer_oh_floor_ev` explicitly (water: −1.2 eV; fluoride: −0.85 eV).
+The protocol requires successful stability MD, dimer screening and improved frozen-set
+force RMSE for promotion. It stops on two consecutive paired-bootstrap upper bounds
+below 2.0 meV/Å, using 10,000 frame resamples and seed 20260802.
+
+See [validation](https://www.dhruvs.com/cp2k-forge/guide/validation/) for the full
+configuration and [research provenance](docs/about/research-audit.md) for differences
+between the new implementation and the archived campaigns. Default dynamics use ASE;
+CP2K supplies DFT labels. Optional CP2K MACE backends need a compatible build.
+
+## Feedback
+
+Please try it on your system and [report rough edges](https://github.com/DhruvSkyy/cp2k-forge/issues).
+A small reproducer and configuration help turn failures into regression tests.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development instructions.
+
 ## Citing
 
 Use the "Cite this repository" button (from `CITATION.cff`). The method and results are
@@ -103,13 +128,13 @@ University of Cambridge, 2026.
 ## Development
 
 ```bash
-pip install -e ".[train,plot,docs]" pytest black
+pip install -e ".[dev,docs]"
 pytest                    # torch-free unit tests
-black --check .
+black --check src tests showcase docs/conf.py
 sphinx-build -M dirhtml docs docs/_build -W --keep-going
 ```
 
-CI runs the tests on Python 3.10 and 3.12 and a strict docs build on every push.
+CI is configured to run tests on Python 3.9, 3.10 and 3.12 and a strict docs build on every push.
 
 ## License
 

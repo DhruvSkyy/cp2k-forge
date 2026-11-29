@@ -38,7 +38,7 @@ def bench_ase(calc, atoms, n_steps: int, timestep_fs: float, warmup: int = 10) -
     work.calc = calc
     MaxwellBoltzmannDistribution(work, temperature_K=300)
     dyn = VelocityVerlet(work, timestep_fs * ase_units.fs)
-    dyn.run(warmup)  # exclude graph build / JIT from the timing
+    dyn.run(warmup)
     t0 = time.perf_counter()
     dyn.run(n_steps)
     return _throughput(n_steps, time.perf_counter() - t0, timestep_fs)
@@ -85,7 +85,7 @@ def bench_cp2k_metatomic(
     is absent. This path requires that build; the two ASE benches above run anywhere.
     """
     text = Path(out_path).read_text()
-    # CP2K prints "MD| Time per MD step [s] = <value>" in the MD banner each step.
+
     per_step = None
     for ln in text.splitlines():
         if "Time per MD step" in ln:
@@ -133,7 +133,6 @@ def run(
         if cp:
             report["compact_cp2k_backend"] = cp
 
-    # Headline ratios (ns/day): backend speedup and total speedup vs the foundation model.
     f = report["foundation_ase"]["ns_per_day"]
     report["model_compactness_speedup"] = report["compact_ase"]["ns_per_day"] / f
     if "compact_cp2k_backend" in report:

@@ -35,6 +35,7 @@ heavy dependencies are installed.
 | --- | --- | --- |
 | *(core)* | numpy, pyyaml, ase, scikit-learn | config load, `--check`, CP2K I/O, tests |
 | `[train]` | mace-torch (and torch), torch-dftd | MD generation, training, validation, the mock self-test |
+| `[dev]` | pytest, black, build | tests, formatting checks and distribution builds |
 | `[plot]` | matplotlib | validation and showcase figures (skipped with a note if absent) |
 | `[docs]` | sphinx, furo, myst-parser, sphinx-copybutton | building this documentation site |
 

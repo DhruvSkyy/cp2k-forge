@@ -1,7 +1,7 @@
 """Train a compact MACE on a labelled dataset.
 
 The pipeline's default is train-FROM-SCRATCH: the model is initialised randomly and learns
-only from the DFT labels, so its physics is purely the labelling functional. The model is
+only from the DFT labels, approximating the selected reference within model and data error. The model is
 deliberately small (few channels, short cutoff) because the headline speed claim depends on
 a compact, high-throughput model.
 
@@ -29,7 +29,11 @@ def _write_splits(cfg, dataset_path, out_dir: Path):
     from ase.io import write
 
     train_frames, valid_frames = dataset.split_train_valid(
-        Path(dataset_path), cfg.train.valid_fraction, seed=cfg.train.seed
+        Path(dataset_path),
+        cfg.train.valid_fraction,
+        seed=cfg.train.seed,
+        energy_key=cfg.train.energy_key,
+        forces_key=cfg.train.forces_key,
     )
     if not train_frames or not valid_frames:
         raise ValueError("not enough labelled frames to form a train/valid split")
@@ -47,7 +51,7 @@ def _e0s_argument(e0s: dict | None) -> str:
     (--E0s=average re-fits it every pass, and is degenerate for a fixed-composition box).
     """
     if not e0s:
-        return "--E0s=average"  # least-squares atomic energies from the dataset
+        return "--E0s=average"
     pairs = ", ".join(f"{int(z)}: {float(e):.10f}" for z, e in sorted(e0s.items()))
     return f"--E0s={{{pairs}}}"
 
@@ -119,17 +123,13 @@ def _train_command(
     n_train: int | None = None,
 ):
     t = cfg.train
-    # Clamp batch size to the training-set size. mace_run_train drops the last partial
-    # batch, so batch_size > n_train yields ZERO batches -> empty loader ->
-    # "torch.cat(): expected a non-empty list" crash (seed passes have <20 frames).
-    # Prefer the in-memory count from _write_splits (race-proof); fall back to a
-    # re-read only if not supplied. Keep >=2 batches where possible; floor 1.
+
     if n_train is None:
         n_train = sum(
             1
             for ln in Path(train_file).read_text().splitlines()
             if ln.strip().isdigit()
-        )  # extxyz: bare-integer natoms line/frame
+        )
     batch_size = max(1, min(t.batch_size, max(1, n_train // 2)))
     cmd = [
         *_trainer_argv(t.mace_run_train_bin),
@@ -157,22 +157,16 @@ def _train_command(
         f"--checkpoints_dir={model_dir}/checkpoints",
         f"--results_dir={model_dir}/results",
     ]
-    # Train on the virial/stress only when asked (fixes the 1-bar density for the TMD).
+
     sw = getattr(t, "stress_weight", 0.0)
     if sw and sw > 0:
         cmd.append(f"--stress_weight={sw}")
-    # ZBL pair repulsion: short-range physics a tiny dataset cannot teach. Applied to all
-    # passes when pair_repulsion_until_pass == 0, else only to passes <= that (early-pass
-    # scaffolding, dropped once the dataset carries enough close contacts).
-    # Bare flag: mace-torch declares --pair_repulsion as store_true, so the =True form
-    # is rejected by argparse ("ignored explicit argument").
+
     pr = getattr(t, "pair_repulsion", False)
     until = getattr(t, "pair_repulsion_until_pass", 0)
     if pr and (not until or pass_index is None or pass_index <= until):
         cmd.append("--pair_repulsion")
-    # Optimizer stability (see TrainConfig): EMA is the standard MACE stabilizer — without it
-    # the force loss diverges and the run keeps only an early checkpoint. SWA is an optional
-    # stage-two accuracy boost. --ema/--swa are store_true bare flags.
+
     if getattr(t, "lr", None):
         cmd.append(f"--lr={t.lr}")
     if getattr(t, "ema", True):
@@ -198,13 +192,10 @@ def _train_command(
     extra_args = list(extra_args or [])
     if foundation_model:
         cmd.append(f"--foundation_model={foundation_model}")
-        # Default to naive fine-tuning (no pretraining-replay, which needs the PT
-        # dataset/network), unless the caller already set a --multiheads_finetuning flag
-        # (e.g. the multihead-replay arm of the training-strategy comparison).
+
         if not any(a.startswith("--multiheads_finetuning") for a in extra_args):
             cmd.append("--multiheads_finetuning=False")
-    # Caller-supplied flags (the comparison harness passes fine-tune-strategy flags here:
-    # --lora/--lora_rank/--lora_alpha, --freeze, --multiheads_finetuning + --pt_train_file).
+
     cmd += extra_args
     return cmd
 
@@ -224,7 +215,7 @@ def train_model(
     foundation_model=None -> from scratch; a name/path -> fine-tune from that foundation.
     extra_args -> extra mace_run_train flags (the strategy-comparison harness).
     """
-    model_dir = Path(model_dir)
+    model_dir = Path(model_dir).resolve()
     model_dir.mkdir(parents=True, exist_ok=True)
 
     train_file, valid_file, valid_frames, n_train = _write_splits(
@@ -244,14 +235,11 @@ def train_model(
     )
     subprocess.run(cmd, cwd=str(model_dir), check=True)
 
-    # With --swa, mace 0.3.16 writes the stage-one best to "<name>.model" and the
-    # stage-two (SWA, energy-reweighted) model to "<name>_stagetwo.model". Stage two
-    # is the one the campaign wants (energy/density balance) — prefer it when present.
     model_path = model_dir / f"{name}_stagetwo.model"
     if not model_path.exists():
         model_path = model_dir / f"{name}.model"
     if not model_path.exists():
-        # mace-torch names the inference model "<name>.model"; fall back to a glob.
+
         candidates = sorted(model_dir.glob(f"{name}*.model"))
         if not candidates:
             raise FileNotFoundError(f"no trained model produced in {model_dir}")
@@ -295,10 +283,7 @@ def export_symmetrix(cfg, model_path: str | Path) -> str | None:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         elements = list(getattr(cfg.system, "elements", ["H", "O"]))
-        # GPU-trained checkpoints embed CUDA-compiled TorchScript submodules that
-        # fail under the exporter's map_location="cpu" load. Loading on the native
-        # device and then moving the module tree to CPU extracts cleanly (verified
-        # against a live pass-1 model; requires a GPU node).
+
         orig_load = torch.load
         if torch.cuda.is_available():
 
@@ -342,20 +327,16 @@ def train_from_scratch(cfg, workdir: str | Path, pass_index: int):
         )
         if not prev.exists():
             prev = prev.with_name(f"{cfg.system.name}_pass{pass_index - 1}.model")
-        # Architecture guard: warm-starting across an architecture change (e.g. the
-        # r_max 6->5 revision) is invalid — fall back to one from-scratch pass; the
-        # arch is recorded per pass by the driver, so subsequent passes warm again.
+
         prev_arch = _recorded_arch(workdir, pass_index - 1)
         arch_now = _arch_sig(cfg)
         if prev.exists() and prev_arch == arch_now:
             init_model = str(prev)
-            # Plain weight continuation, NOT mace's multihead foundation-finetuning:
-            # the default multiheads path builds an MP replay buffer (54 GB OOM live,
-            # and it would train on MP data - a provenance violation for this method).
+
             extra = ["--multiheads_finetuning=False"]
             warm_lr = getattr(cfg.train, "warm_lr", None)
             if warm_lr:
-                extra.append(f"--lr={warm_lr}")  # appended last -> overrides base --lr
+                extra.append(f"--lr={warm_lr}")
             print(
                 f"  warm start from {prev.name}"
                 + (f" (lr={warm_lr})" if warm_lr else "")
@@ -470,4 +451,4 @@ def evaluate_force_rmse(model_path: str, valid_frames, device: str, forces_key: 
     if count == 0:
         return None
     rmse_ev_ang = (sq_err / count) ** 0.5
-    return rmse_ev_ang * 1000.0  # meV/Angstrom
+    return rmse_ev_ang * 1000.0

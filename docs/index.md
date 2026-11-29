@@ -50,107 +50,39 @@ reference/templates
 
 about/method
 about/provenance
+about/research-audit
 GitHub <https://github.com/DhruvSkyy/cp2k-forge>
 ```
 
 # CP2K-FORGE
 
 <div class="hero">
-<p class="lede">Train a small, fast MACE potential for your own system, using only CP2K DFT labels.</p>
-<p class="hero-sub">You describe the system in one YAML file. A foundation model proposes structures, CP2K labels a few of them, and a compact MACE is trained from scratch on those labels. The loop repeats until extra labels stop helping.</p>
+<p class="project-meta">Dhruv Sharma · MPhil research, Cambridge · Open-source scientific software</p>
+<p class="lede">A compact potential for the system you actually want to simulate.</p>
+<p class="hero-sub">A foundation model proposes structures. CP2K supplies the DFT labels. Forge trains a small MACE potential and checks how it behaves on its own.</p>
 <nav class="hero-actions" aria-label="Start here">
-  <a class="primary" href="getting-started/quickstart/">Get started</a>
-  <a href="getting-started/your-system/">Use it on your system</a>
-  <a href="case-studies/">Results</a>
+<a class="primary" href="getting-started/quickstart/">Try Forge</a>
+<a href="case-studies/">Read the results</a>
+<a href="https://github.com/DhruvSkyy/cp2k-forge">Explore the code</a>
 </nav>
-<dl class="hero-needs">
-  <div><dt>CP2K</dt><dd>any recent binary, run as a subprocess</dd></div>
-  <div><dt>A seed structure</dt><dd>extended XYZ in an orthorhombic cell</dd></div>
-  <div><dt>One YAML file</dt><dd>system, DFT level, sampler and stop rule</dd></div>
-</dl>
-<p class="project-meta">
-  <span>Python 3.9+</span>
-  <a href="about/license/">MIT licence</a>
-  <a href="about/changelog/">Changelog</a>
-  <a href="https://github.com/DhruvSkyy/cp2k-forge">GitHub</a>
-</p>
-<p class="expansion">FORGE: Foundation-model Optimisation of Reference Generation and Evaluation in CP2K.</p>
 </div>
 
-## Why this approach
+## From candidate structures to a validated potential
 
-Foundation models run on almost anything, but they are large, slow and trained on
-someone else's level of theory. A potential fitted to your own DFT is faster and matches
-the level of theory you chose, but it usually needs a long ab initio trajectory to
-supply the training structures.
+1. **Sample and select.** Explore with a foundation model and select diverse, decorrelated configurations.
+2. **Label and train.** Compute energies and forces with CP2K DFT and train a compact MACE from scratch.
+3. **Validate and repeat.** Check held-out forces, short-range dimer behavior, and stability in dynamics driven by the candidate. Repeat until convergence or the label budget is reached.
 
-CP2K-FORGE uses the foundation model only to generate structures. Its energies and
-forces are discarded. Every training label is a CP2K single point at your chosen level,
-and the final model starts from random weights, so it inherits nothing from the sampler.
-No ab initio MD is needed.
+The sampler determines which structures enter the candidate pool. The DFT calculation
+supplies the training targets. See the [workflow](guide/how-it-works.md) and
+[validation criteria](guide/validation.md) for the protocol in dissertation Chapter 8.
 
-## How a campaign runs
+## What the experiments showed
 
-<ol class="method-sequence">
-  <li><span>1</span><div><h3>Sample</h3><p>Short MD over your state points. Pass 1 uses the foundation model; later passes use the latest compact model.</p></div></li>
-  <li><span>2</span><div><h3>Select</h3><p>Thin the trajectories by autocorrelation time and pick a small batch, typically ten frames.</p></div></li>
-  <li><span>3</span><div><h3>Label</h3><p>Run a CP2K single point on each frame. The points are independent, so they run in parallel.</p></div></li>
-  <li><span>4</span><div><h3>Train</h3><p>Fit a compact MACE on all labels so far and export it.</p></div></li>
-  <li><span>5</span><div><h3>Validate</h3><p>Score held-out forces and run short MD on the model's own forces. The stop rule then decides whether to run another pass.</p></div></li>
-</ol>
-
-Progress is saved after every stage. A killed job resumes where it stopped, and the CPU
-labelling and GPU training can run as separate jobs. Details: [How it works](guide/how-it-works.md).
-
-## A config
-
-This is the core of `configs/water_hybrid.yaml`. For another system you change the
-`system` and `dft` blocks and a few water-tuned defaults, listed in
-[Use it on your system](getting-started/your-system.md).
-
-```yaml
-system:
-  seed_xyz: ../examples/water64.xyz
-  elements: [H, O]
-  cell_abc: [12.4313, 12.4313, 12.4313]
-dft:
-  mode: hybrid              # revPBE0-D3 with ADMM; "gga" is ~13x cheaper
-  functional: revPBE
-generator:
-  model: mace-mp-0          # sampler only
-  dispersion: true
-subsample:
-  method: random
-  n_per_pass: 10            # labels added per pass
-train:
-  num_channels: 96          # small on purpose
-loop:
-  max_passes: 15
-  min_rel_improvement_force: 0.05   # stop when a pass gains < 5%
-```
-
-## Try it without CP2K
-
-The smoke config swaps DFT for mock labels so you can check the install in about two
-minutes, with no CP2K and no GPU:
-
-```bash
-git clone https://github.com/DhruvSkyy/cp2k-forge.git
-cd cp2k-forge
-python -m pip install -U pip
-pip install -e ".[train]"
-cp2k-forge --check
-cp2k-forge --config configs/smoke.yaml
-```
-
-Mock labels test the plumbing only. For a real campaign, see
-[Installation](getting-started/installation.md) and
-[CP2K as a dependency](getting-started/cp2k-dependency.md).
-
-## Does it work?
-
-The method was tested on two aqueous systems, labelled at hybrid revPBE0-D3 and compared
-with a published committee potential at the same level of theory.
+The dissertation compares models trained at hybrid revPBE0-D3 with published committee
+potentials at the same level of theory. See [bulk water](case-studies/water.md)
+and [fluoride in water](case-studies/fluoride.md) for dissertation §§9.3.1–9.3.2,
+reference data, and the limits of each comparison.
 
 <div class="table-scroll">
 <table class="academic-results">
@@ -167,7 +99,7 @@ with a published committee potential at the same level of theory.
   </tbody>
 </table>
 </div>
-<p class="table-caption">Both models are scored on the same held-out frames. <sup>*</sup>Committee 11 ps run, length-matched to this work's 10 ps run.</p>
+<p class="table-caption">Each force comparison uses shared frames. Label counts describe training set size. The separate 50-frame water convergence set gives 51.8 meV/Å. <sup>*</sup>Committee 11 ps run, length-matched to this work's 10 ps run.</p>
 
 Force error alone did not pick good models. Early water models fitted forces well and
 then collapsed in their own MD:
@@ -179,13 +111,50 @@ Closest O-O approach in a 10 ps MD run driven by each water model. Models traine
 fewer than 40 labels collapse despite good force scores.
 ```
 
-This is why every candidate gets a stability run. Two aqueous systems do not prove the
-method transfers everywhere, so validate your own system against data you trust. Full
-numbers and limitations: [Results](case-studies/index.md).
+The thesis protocol requires a stability run before promotion. The evidence covers
+two aqueous systems. The [density showcase](guide/showcase-density.md) documents
+why the temperature of maximum density remains unresolved.
 
-## Citation
 
-CP2K-FORGE was developed by Dhruv Sharma for the MPhil in Scientific Computing at the
-University of Cambridge (2026). The method and the results above are in the thesis
-*Machine-Learned Interatomic Potentials in CP2K*. See
-[Provenance and citation](about/provenance.md).
+## Try it on your own system
+
+The package takes one YAML configuration and a seed structure. Sampling, selection,
+DFT labelling, training and validation are recorded in a resumable manifest.
+CP2K supplies the DFT calculations; the portable package uses ASE for default MD.
+Optional CP2K model backends need a compatible separate build.
+
+```bash
+git clone https://github.com/DhruvSkyy/cp2k-forge.git
+cd cp2k-forge
+python -m pip install -e ".[train]"
+cp2k-forge --config configs/smoke.yaml
+```
+
+The smoke example uses mock labels and a small training run. It checks the plumbing,
+not the science, and may download a foundation model on first use.
+For real work, start with [your own system](getting-started/your-system.md) and
+[CP2K installation](getting-started/cp2k-dependency.md).
+
+The opt-in [thesis protocol](guide/validation.md#thesis-protocol) adds explicit
+promotion gates and live paired-bootstrap stopping. Existing configurations retain
+the legacy rule. The archived results above came from the research workflow;
+[the provenance notes](about/research-audit.md) explain the differences.
+
+## Research context
+
+Forge grew out of work on CP2K’s native HDNNP evaluator, GPU acceleration, and
+MACE integration through metatomic and Symmetrix. The [provenance page](about/provenance.md)
+covers those contributions and how to cite the dissertation.
+
+## Report an issue
+
+If you try Forge, I would like to hear where it works and where it breaks. A small
+reproducer, a configuration and a description of the system are particularly useful.
+Please [open an issue](https://github.com/DhruvSkyy/cp2k-forge/issues) so the failure
+can be investigated and turned into a regression test.
+
+The research was supervised by Christoph Schran and Peter Cooke. Forge builds on
+CP2K, MACE, ASE and the published aqueous reference datasets; attribution and the
+thesis citation are in [Provenance and citation](about/provenance.md).
+
+Code is MIT licensed; the bundled research figures and data are CC BY 4.0.

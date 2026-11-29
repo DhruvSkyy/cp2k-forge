@@ -208,8 +208,7 @@ article pre {
   padding-top: 0.8rem !important;
 }
 
-/* Report plots use a white canvas. Inversion preserves their hue relationships while
-   replacing that canvas with the dark document surface. */
+
 body[data-theme="dark"] article img[src*="fig_"] {
   filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(1.15);
   mix-blend-mode: screen;
@@ -291,7 +290,7 @@ body[data-theme="dark"] article img[src*="fig_"] {
 }
 
 
-/* Landing page */
+
 .hero {
   margin: 0.4rem 0 1.4rem;
 }
@@ -412,8 +411,7 @@ body[data-theme="dark"] article img[src*="fig_"] {
   margin-top: 0.5rem;
 }
 
-/* Report figures carry their own large axis text; full column width makes one plot
-   fill the screen. */
+
 article figure img,
 article img[src*="fig_"] {
   display: block;

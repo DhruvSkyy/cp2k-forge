@@ -49,8 +49,7 @@ def _density_probe(cfg, model_path: str, device: str | None = None) -> float | N
         seed = _load_seed(cfg)
         if device is None:
             device = cfg.train.device
-        # float32: a sampling probe; density is a trajectory average, not a
-        # force score (float64 measured ~4x the wall on A100 for zero gain here).
+
         seed.calc = MACECalculator(
             model_paths=model_path, device=device, default_dtype="float32"
         )
@@ -72,8 +71,7 @@ def _density_probe(cfg, model_path: str, device: str | None = None) -> float | N
 
         def sample():
             rho = _density_gcc(seed)
-            # NaN/blow-up guard: a diverging model turns the barostat into NaN math
-            # that still "runs" at full cost (live: 2 h of exploded MTK dynamics).
+
             if not (0.05 < rho < 5.0) or rho != rho:
                 raise RuntimeError(
                     f"density probe diverged (rho={rho}) - model unstable"
@@ -85,9 +83,9 @@ def _density_probe(cfg, model_path: str, device: str | None = None) -> float | N
         dyn.run(steps)
         if not densities:
             return None
-        keep = densities[len(densities) // 2 :]  # drop the first half as equilibration
+        keep = densities[len(densities) // 2 :]
         return float(sum(keep) / len(keep))
-    except Exception as exc:  # probe is optional — never let it kill the loop
+    except Exception as exc:
         print(f"  [density probe skipped: {exc}]")
         return None
 
@@ -129,12 +127,14 @@ def _write_reports(cfg, manifest, workdir: Path, pass_dir: Path, report: dict, p
 
 
 def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
+    from .protocol import bind_campaign
+
+    bind_campaign(cfg, manifest, workdir)
     p = manifest.current_pass
     pass_dir = workdir / f"pass{p}"
     timings: dict = {}
     print(f"\n=== pass {p} (stage: {manifest.stage}) ===")
 
-    # GENERATE -------------------------------------------------------------
     if manifest.stage == "generate":
         with stage_timer("generate", timings):
             explorer_path = manifest.promoted_model_path(cfg.loop)
@@ -153,7 +153,6 @@ def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
         if stop_after == "generate":
             return
 
-    # SUBSAMPLE ------------------------------------------------------------
     if manifest.stage == "subsample":
         from ase.io import read, write
 
@@ -193,7 +192,6 @@ def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
         if stop_after == "subsample":
             return
 
-    # LABEL ----------------------------------------------------------------
     if manifest.stage == "label":
         from ase.io import read
 
@@ -205,19 +203,24 @@ def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
             )
             print(f"  labelled {written} new frames with DFT")
             if cfg.train.e0s_mode == "isolated":
-                # Runs on the CP2K-capable node; the GPU train job only reads the JSON.
+
                 from cp2k_forge import e0s
 
                 e0s.ensure_e0s(cfg, workdir)
-            # v4 incremental validation set: grow the ruler while CP2K is available.
+
             with stage_timer("testset_increment", timings):
                 validate.extend_test_set(cfg, workdir, p)
+            rec = manifest.pass_record()
+            rec["n_labelled_pass"] = len(set(rec["done_dft"]))
+            rec["valid_for_promotion"] = (
+                rec["n_labelled_pass"] >= cfg.subsample.min_frames
+            )
+            manifest.save()
             manifest.set_stage("train")
         manifest.record_timings(timings)
         if stop_after == "label":
             return
 
-    # TRAIN ----------------------------------------------------------------
     if manifest.stage == "train":
         from cp2k_forge import dataset
 
@@ -235,10 +238,11 @@ def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
             )
         manifest.record_timings(timings)
 
-        # VALIDATE (inline, not a manifest stage -> no state-machine migration).
-        # The flash density probe runs CONCURRENTLY in a sibling process (spare GPU
-        # when present) while the NVT observables run here: validation stays complete
-        # but drops from ~33 to ~18 min (probe and observables fully overlap).
+        manifest.set_stage("validate")
+
+    if manifest.stage == "validate":
+        model_path = manifest.pass_record()["model_path"]
+
         if cfg.validate_cfg.enabled and model_path is not None:
             with stage_timer("validate", timings):
                 import multiprocessing as _mp
@@ -261,11 +265,7 @@ def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
                     if p > 1
                     else None
                 )
-                # Guarded: the model is already trained + RMSE recorded. If validation
-                # blows up (unstable sparse model → NaN MD, empty RDF, etc.) DON'T
-                # crash the pass — a raise here leaves stage=train and the watcher
-                # retrains forever. Degrade to an empty report; convergence just won't
-                # fire this pass and the loop advances to gather more data.
+
                 try:
                     report = validate.validate_model(
                         cfg,
@@ -285,7 +285,7 @@ def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
                             model_level="previous",
                             store_observables=False,
                         )
-                except Exception as _e:  # noqa: BLE001 — never crash-loop the trainer
+                except Exception as _e:  # noqa: BLE001
                     print(
                         f"  WARNING: validation failed ({_e}); pass advances without "
                         "scores (model + RMSE still saved)"
@@ -311,8 +311,12 @@ def _run_pass(cfg, manifest, workdir: Path, seed, stop_after=None):
 
         print(f"  timings: {format_timings(timings)}")
 
-    # CONVERGENCE ----------------------------------------------------------
     verdict = manifest.check_convergence(cfg.loop)
+    if cfg.loop.protocol == "thesis":
+        record = manifest.pass_record()
+        _write_reports(
+            cfg, manifest, workdir, pass_dir, record.get("validation") or {}, p
+        )
     if verdict == "plateau":
         manifest.mark_converged()
         print("  >>> converged")
@@ -340,7 +344,7 @@ def _apply_overrides(cfg: Config, sets: list[str]) -> None:
 
     import yaml
 
-    alias = {"validate": "validate_cfg"}  # yaml section name -> Config attribute
+    alias = {"validate": "validate_cfg"}
     for spec in sets or []:
         key, sep, val = spec.partition("=")
         if not sep:
@@ -393,12 +397,10 @@ def run(
     set_overrides: list[str] | None = None,
     skip_check: bool = False,
 ) -> None:
-    # Load + apply --set overrides + resolve the workdir BEFORE the preflight, so the doctor
-    # checks the final config (backend, device, workdir) rather than the on-disk defaults.
+
     cfg = Config.from_yaml(config_path)
     _apply_overrides(cfg, set_overrides or [])
-    # Per-machine output path without editing the shared config (env CP2K_FORGE_WORKDIR
-    # or --workdir); on a cluster point this at scratch/large storage, not a home quota.
+
     override = workdir_override or os.environ.get("CP2K_FORGE_WORKDIR")
     workdir = Path(override) if override else Path(cfg.workdir)
     if not workdir.is_absolute():
@@ -408,6 +410,9 @@ def run(
     workdir.mkdir(parents=True, exist_ok=True)
 
     manifest = Manifest.load_or_init(workdir / "manifest.json", config_path)
+    from .protocol import bind_campaign
+
+    bind_campaign(cfg, manifest, workdir)
     seed = _load_seed(cfg, verbose=True)
 
     import time as _time
@@ -428,8 +433,7 @@ def run(
             break
         _run_pass(cfg, manifest, workdir, seed, stop_after=stop_after)
         if stop_after is not None:
-            # One stage-bounded invocation (e.g. label on CPU, then train on GPU). The
-            # manifest persists progress so a follow-up run resumes from here.
+
             print(
                 f"\nStopped after '{stop_after}' (pass {manifest.current_pass}, "
                 f"stage now: {manifest.stage})."
@@ -443,7 +447,10 @@ def run(
     else:
         print(f"\nStopped after {cfg.loop.max_passes} passes (not yet converged).")
     trained = [r for r in manifest.state["passes"] if r.get("model_path")]
-    print(f"Final model: {trained[-1]['model_path'] if trained else None}")
+    if cfg.loop.protocol == "thesis":
+        print(f"Accepted model: {manifest.state.get('accepted_model_path')}")
+    else:
+        print(f"Final model: {trained[-1]['model_path'] if trained else None}")
 
 
 def main():
@@ -488,8 +495,7 @@ def main():
     args = ap.parse_args()
 
     if args.check:
-        # A manual --check reports full CP2K reachability (require_cp2k=True) regardless of
-        # --stop-after; the automatic start-up preflight instead scopes it to the stage.
+
         from cp2k_forge import doctor
 
         checks = doctor.run_checks(args.config, require_cp2k=True, workdir=args.workdir)

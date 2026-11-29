@@ -23,7 +23,7 @@ Iso-cost throughput of native HDNNP dynamics for H₂O-16384 (thesis Fig. 9.1).
 With a fast learned-force evaluator in hand, CP2K was then extended to the MACE model
 family through two backends (metatomic for portable exported models, Symmetrix for
 fast torch-free compact-model evaluation
-([PR #5739](https://github.com/cp2k/cp2k/pull/5739), draft)), each with a different
+([PR #5739](https://github.com/cp2k/cp2k/pull/5739), open when checked on 25 November 2026)), each with a different
 GPU/CPU step-time profile:
 
 ```{figure} ../assets/figures/fig_mace_steptime.png
@@ -35,8 +35,8 @@ Steady-state step time for metatomic and Symmetrix, MACE-OMAT-0 small (thesis Fi
 Only once MACE was an ordinary CP2K force term did the natural next question follow:
 **can CP2K build a compact model as well as run it?** CP2K-FORGE answers that: a
 foundation model proposes configurations, CP2K labels selected frames with DFT, a
-compact MACE trains on those labels, and CP2K validates and deploys it through the
-same force interface it already had. Bulk water and fluoride in water were chosen as
+compact MACE trains on those labels, and the research workflow validates and deploys it through CP2K.
+The portable package defaults to ASE dynamics, with CP2K supplying DFT labels. Bulk water and fluoride in water were chosen as
 the two validation systems specifically because the aqueous committee-potential
 literature gives demanding, pre-existing references for force accuracy, liquid
 structure and dynamics (a neutral hydrogen-bond network and a charged solvation
@@ -53,7 +53,8 @@ Department of Physics, and extracted into this standalone repository from the
 author's CP2K development fork (`cp2k-mlp`, branch `mace-distill-pipeline`, which
 stays frozen as report provenance). The accompanying thesis is
 
-> Dhruv Sharma, *Machine-Learned Interatomic Potentials in CP2K*, MPhil thesis
+> Dhruv Sharma, *Machine-Learned Interatomic Potentials in CP2K with GPU Acceleration,
+> MACE Integration and CP2K-FORGE for Domain-Specific Models*, MPhil thesis
 > (Scientific Computing), Department of Physics, University of Cambridge, 2026.
 > Supervisors: Dr Christoph Schran and Dr Peter Cooke.
 

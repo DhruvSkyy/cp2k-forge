@@ -53,7 +53,7 @@ def compute_rdf(
             ia = np.where(sym == a)[0]
             ib = np.where(sym == b)[0]
             d = dmat[np.ix_(ia, ib)]
-            if a == b:  # drop self-distances, keep ordered pairs
+            if a == b:
                 np.fill_diagonal(d, np.inf)
             dd = d.ravel()
             dd = dd[(dd > 0.0) & (dd < r_max)]
@@ -63,8 +63,8 @@ def compute_rdf(
 
     out = {}
     for a, b in pairs:
-        na_avg = na_sum[(a, b)] / nframes  # central atoms / frame
-        rho_b = nb_over_v_sum[(a, b)] / nframes  # number density of b
+        na_avg = na_sum[(a, b)] / nframes
+        rho_b = nb_over_v_sum[(a, b)] / nframes
         denom = nframes * na_avg * rho_b * shell
         g = np.divide(
             hist[(a, b)], denom, out=np.zeros_like(hist[(a, b)]), where=denom > 0
@@ -97,7 +97,14 @@ def stability_metrics(
     min_oh = float("inf")
     min_any = float("inf")
     species = set()
+    finite = True
     for atoms in frames:
+        if (
+            not np.isfinite(atoms.positions).all()
+            or not np.isfinite(atoms.cell.array).all()
+        ):
+            finite = False
+            continue
         sym = np.asarray(atoms.get_chemical_symbols())
         species.update(sym.tolist())
         d = atoms.get_all_distances(mic=True)
@@ -112,8 +119,10 @@ def stability_metrics(
             min_oo = min(min_oo, float(doo.min()))
         if len(o_idx) and len(h_idx):
             min_oh = min(min_oh, float(d[np.ix_(o_idx, h_idx)].min()))
-    ok = (not frames) or (
-        min_any >= min_any_ang and min_oo >= min_oo_ang and min_oh >= min_oh_ang
+    ok = (
+        bool(frames)
+        and finite
+        and (min_any >= min_any_ang and min_oo >= min_oo_ang and min_oh >= min_oh_ang)
     )
     water_checks = [
         p for p, el in (("O-O", {"O"}), ("O-H", {"O", "H"})) if el <= species
@@ -169,9 +178,12 @@ def own_trajectory_spot_check(
     )
     seed = _load_seed(cfg)
 
-    # Stride so there are ~2x n_frames candidates to diversity-pick from.
-    eq = min(md_steps // 4, 100)
-    stride = max(1, (md_steps - eq) // max(1, n_frames * 2))
+    eq = 0 if cfg.loop.protocol == "thesis" else min(md_steps // 4, 100)
+    stride = (
+        1
+        if cfg.loop.protocol == "thesis"
+        else max(1, (md_steps - eq) // max(1, n_frames * 2))
+    )
     frames = engine.run_md(
         seed,
         temperature_k=temperature_k,
@@ -183,16 +195,13 @@ def own_trajectory_spot_check(
         friction=cfg.explore.friction,
         tdamp_fs=cfg.explore.tdamp_fs,
     )
-    # n_frames == 0: the MD still runs (it doubles as the stability check and the RDF
-    # trajectory) but no DFT single points are launched — this is what lets the train
-    # stage run on a CP2K-less GPU node; the force anchor is then the fixed test set.
+
     picked = subsample.subsample(frames, n_frames, "fps") if n_frames > 0 else []
 
     calc = MACECalculator(
         model_paths=model_path, device=cfg.train.device, default_dtype="float64"
     )
-    # Pool force errors over all atoms/frames so the RMSE and reference-force RMS match
-    # AML's convention (force score = 1 - RMSE/RMS_ref); see force_score().
+
     sq_err = ref_sq = 0.0
     n_comp = 0
     per_frame_rmse = []
@@ -239,15 +248,6 @@ def npt_steps_for_resolution(
     """
     n_independent = (density_fluct_gcc / target_density_err_gcc) ** 2
     return int(round(n_independent * 2.0 * autocorr_steps))
-
-
-# ---- AML percentage scores (Schran et al. 2021) --------------------------------------
-# These reproduce the exact score formulas in the published AML package
-# (github.com/MarsalekGroup/aml, aml/score/util.py + forces.py), so the numbers match the
-# paper's convention (force 86-95%, RDF 98-100%, VDOS 96-98% for good water models):
-#   RDF / VDOS accuracy = (1 - sum|y_ref - y_test| / (sum y_ref + sum y_test)) * 100
-#                         with y_test interpolated onto the reference x-grid; mean over pairs
-#   Force accuracy      = (1 - RMSE / RMS_ref) * 100, mean over the pooled force components
 
 
 def force_score(rmse_mev_ang: float, rms_ref_mev_ang: float) -> float:
@@ -329,7 +329,7 @@ def _vacf_spectrum(vel, timestep_fs: float):
     acf /= n_at * 3
     if acf[0] != 0:
         acf /= acf[0]
-    taper = np.hanning(2 * n_t)[n_t:]  # decaying half-Hann for the one-sided ACF
+    taper = np.hanning(2 * n_t)[n_t:]
     spec = np.abs(np.fft.rfft(acf * taper))
     freqs_cm1 = np.fft.rfftfreq(n_t, d=timestep_fs * 1e-15) / 2.99792458e10
     return freqs_cm1, spec
@@ -374,16 +374,11 @@ def compute_vdos(
     dt = cfg.explore.timestep_fs
 
     atoms = _load_seed(cfg)
-    # v4 (Schran): observables run NVT (CSVR) at the EXPERIMENTAL density — the 2021
-    # scoring convention. This decouples structure/spectra scores from the model's own
-    # density error (density is tested separately by the anchor). CSVR's gentle global
-    # rescaling leaves the VACF spectrum essentially intact at tau=100 fs.
+
     nvt_cell = getattr(v, "nvt_cell_abc", None) if v else None
     if nvt_cell:
         atoms.set_cell(nvt_cell, scale_atoms=True)
-    # float32: a sampling run for VDOS/RDF statistics; scoring is distribution-level.
-    # `calc` override lets callers benchmark non-file models (e.g. the foundation
-    # explorer as an iteration-0 baseline) under the identical observables protocol.
+
     atoms.calc = (
         calc
         if calc is not None
@@ -412,8 +407,7 @@ def compute_vdos(
     spectrum = _vacf_spectrum(np.asarray(vels), dt)
     if not return_frames:
         return spectrum
-    # Drift retired: energy conservation is meaningless under a thermostat (v4 NVT);
-    # stability is covered by the geometric minima checks.
+
     return spectrum, frames, None
 
 
@@ -471,17 +465,29 @@ def fixed_test_eval(cfg, model_path: str, test_path: Path, frames=None) -> dict:
     sq_err = ref_sq = 0.0
     n_comp = 0
     energy_abs_err = []
+    frame_sq, frame_n, frame_ids = [], [], []
+    from .protocol import frame_identity
+
     for atoms in frames:
         ref_f = np.asarray(atoms.arrays[cfg.train.forces_key], dtype=float)
         ref_e = float(atoms.info[cfg.train.energy_key])
         a = atoms.copy()
         a.calc = calc
         pred_f = a.get_forces()
-        sq_err += float(np.sum((pred_f - ref_f) ** 2))
+        error = float(np.sum((pred_f - ref_f) ** 2))
+        frame_sq.append(error)
+        frame_n.append(int(ref_f.size))
+        frame_ids.append(
+            frame_identity(atoms, cfg.train.energy_key, cfg.train.forces_key)
+        )
+        sq_err += error
         ref_sq += float(np.sum(ref_f**2))
         n_comp += ref_f.size
         energy_abs_err.append(abs(a.get_potential_energy() - ref_e) / len(a) * 1000.0)
     return {
+        "frame_sq": frame_sq,
+        "frame_n": frame_n,
+        "frame_ids": frame_ids,
         "n_frames": len(frames),
         "force_rmse_mev_ang": (sq_err / n_comp) ** 0.5 * 1000.0,
         "force_rms_ref_mev_ang": (ref_sq / n_comp) ** 0.5 * 1000.0,
@@ -522,11 +528,7 @@ def extend_test_set(cfg, workdir: str | Path, pass_index: int) -> int:
     if not fresh:
         print("  test-set increment: pool exhausted (extend the pool trajectory)")
         return 0
-    # REUSE-ONLY: this runs inside the GPU train stage, which has NO CP2K (psmp would
-    # SIGILL on the AMD GPU host). The label array pre-labels these increment frames
-    # (label_worker --testset-increment); here we only collect what's already labeled
-    # and NEVER spawn DFT. A frame not yet labeled is skipped this pass (picked up next
-    # pass once its label lands) — the invariant "GPU driver never runs DFT" holds.
+
     added = []
     skipped = 0
     for a in fresh:
@@ -653,8 +655,13 @@ def validate_model(
     scores: dict = {}
     raw: dict = {}
     convergence: dict = {}
+    test = None
+    dimer = None
+    if cfg.loop.protocol == "thesis":
+        from .protocol import dimer_screen
 
-    # 1. Static test on the DFT validation set (fixed or incrementally grown).
+        dimer = dimer_screen(model_path, v.dimer_oh_floor_ev)
+
     if v.fixed_test_xyz:
         test_path = _resolve_ref(cfg, v.fixed_test_xyz)
         if test_path.exists():
@@ -673,8 +680,7 @@ def validate_model(
             raw["test_force_rmse_mev_ang"] = round(test["force_rmse_mev_ang"], 2)
             raw["test_energy_mae_mev_atom"] = round(test["energy_mae_mev_atom"], 3)
             raw["n_test_frames"] = test["n_frames"]
-            # v4 incremental mode: also score the NEWEST increment alone — frames the
-            # ruler gained this pass, unseen by any tuning choice (overfit check).
+
             if getattr(v, "testset_mode", "fixed") == "incremental" and pass_index:
                 inc = [a for a in tframes if a.info.get("added_pass") == pass_index]
                 if inc:
@@ -696,9 +702,6 @@ def validate_model(
             "fixed test set not set (validate.fixed_test_xyz) - static test skipped"
         )
 
-    # 2+3. Stability MD + on-policy spot-check (one trajectory serves both). With
-    # n_dft_spotcheck=0 the MD still provides the stability/RDF trajectory, but the
-    # force anchor comes from the fixed test set (step 1) so no CP2K is needed here.
     spot, frames = own_trajectory_spot_check(
         cfg, model_path, workdir=workdir / "spotcheck", return_frames=True
     )
@@ -732,7 +735,6 @@ def validate_model(
             "(validate.fixed_test_xyz) - promotion/convergence cannot trigger"
         )
 
-    # 4. Density (probe value is computed by the loop and passed in).
     if density_ref_gcc is None:
         density_ref_gcc = v.density_ref_gcc
     if density_gcc is not None:
@@ -740,8 +742,6 @@ def validate_model(
     if density_ref_gcc is not None:
         raw["density_ref_gcc"] = round(density_ref_gcc, 4)
 
-    # 5+6. VDOS NVE run (also the RDF trajectory + energy-conservation check); RDF
-    # falls back to the spot-check frames when the NVE leg is disabled.
     vdos_model = None
     rdf_frames = frames
     if v.vdos_enabled:
@@ -755,8 +755,6 @@ def validate_model(
     g_mod = compute_rdf(rdf_frames, pairs=pairs, r_max=v.rdf_r_max, nbins=v.rdf_nbins)
     raw["n_rdf_frames"] = len(rdf_frames)
 
-    # Experimental anchor: first g_OO peak (reported, never gated — classical nuclei at
-    # a GGA functional should not match experiment exactly).
     peak_r, peak_h = _goo_peak(g_mod)
     if peak_r is not None:
         raw["goo_peak_r_ang"] = round(peak_r, 3)
@@ -766,7 +764,6 @@ def validate_model(
         if v.goo_peak_h_ref is not None:
             raw["goo_peak_h_ref"] = v.goo_peak_h_ref
 
-    # RDF score vs the external reference trajectory (if configured).
     if v.rdf_ref_xyz:
         ref_path = _resolve_ref(cfg, v.rdf_ref_xyz)
         if ref_path.exists():
@@ -785,11 +782,10 @@ def validate_model(
             "RDF ref not set (validate.rdf_ref_xyz) - external RDF score skipped"
         )
 
-    # VDOS score vs the external reference spectrum (if configured).
     if v.vdos_ref_npy:
         ref_path = _resolve_ref(cfg, v.vdos_ref_npy)
         if ref_path.exists():
-            ref = np.load(str(ref_path))  # (2, M): freq_cm1, intensity
+            ref = np.load(str(ref_path))
             if vdos_model is None:
                 vdos_model = compute_vdos(cfg, model_path, workdir / "vdos")
             vdos_pct = vdos_score(vdos_model, (ref[0], ref[1]))
@@ -802,7 +798,6 @@ def validate_model(
             "VDOS ref not set (validate.vdos_ref_npy) - external VDOS score skipped"
         )
 
-    # Self-convergence: score against the previous pass's stored observables.
     if prev_observables is not None:
         prev_path = Path(prev_observables)
         if prev_path.exists():
@@ -822,18 +817,16 @@ def validate_model(
     if store_observables:
         _save_observables(obs_path, g_mod, vdos_model)
 
-    # RDF/VDOS self-convergence (pass vs previous) is computed above from the pipeline's
-    # own observables; no external cross-scoring package is required.
     aml_report: dict = {}
 
-    # Headline: the force/RDF/VDOS trio only (pass-vs-previous and test-set numbers
-    # deliberately excluded so the meaning is constant across the campaign).
     overall_parts = [
         scores[k] for k in ("force_rmse_pct", "rdf_pct", "vdos_pct") if k in scores
     ]
     scores["overall_pct"] = round(float(np.mean(overall_parts)), 1)
 
     return {
+        "fixed_test": test,
+        "dimer": dimer,
         "model_level": model_level,
         "model_path": str(model_path),
         "scores": scores,

@@ -24,8 +24,8 @@ structure.
 cp2k-forge --config configs/smoke.yaml
 ```
 
-This runs the complete loop (generate → subsample → label → train → validate) in
-about two minutes on a laptop CPU. Labels come from the cached foundation calculator
+This runs the complete loop (generate → subsample → label → train → validate)
+on a CPU; runtime depends on the machine and model download. Labels come from the cached foundation calculator
 (`dft.backend: mock_foundation`) instead of DFT, so it proves your install end-to-end
 without CP2K. **Plumbing only, never science.** Expected outcome: one pass completes, a
 tiny model trains, a held-out force RMSE prints, and `runs/smoke/manifest.json` records
@@ -39,8 +39,9 @@ cp2k-forge --config configs/water.yaml
 ```
 
 `configs/water.yaml` is a semi-local revPBE-D3 water campaign and
-`configs/water_hybrid.yaml` the hybrid revPBE0-D3 one used for the
-[Results](../case-studies/index.md). To build a potential for something else, follow
+`configs/water_hybrid.yaml` is a hybrid revPBE0-D3 starting configuration at the
+level used in the [Results](../case-studies/index.md). It is not a reproduction bundle
+for the archived campaign; see [research provenance](../about/research-audit.md). To build a potential for something else, follow
 [Use it on your own system](your-system.md).
 
 The run is **resumable**: every stage transition is persisted to
