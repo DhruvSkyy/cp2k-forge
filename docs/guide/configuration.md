@@ -205,7 +205,7 @@ GGA path byte-identical. Full walk-through: [Hybrid DFT](hybrid-dft.md).
 
 ## Thesis protocol fields
 
-The [validation guide](validation.md#thesis-protocol) specifies the complete behavior.
+The [validation guide](validation.md#opt-in-validation-and-stopping) specifies the complete behavior.
 Existing configurations default to `loop.protocol: legacy`.
 
 | Field | Default | Meaning |
