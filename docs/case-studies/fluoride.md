@@ -7,13 +7,7 @@ alone are not enough; *where* they are sampled controls the observables.**
 The system is the published single-fluoride-in-64-water cell: 193 atoms in a 12.445 Å
 cube, adopted exactly via `system.seed_xyz`. It is stringent because the chemically
 important signal concentrates around one ion that contributes little to aggregate force
-scores. *(Thesis §9.3.2, see [provenance](../about/provenance.md); raw data:
-[`convergence.json`](../assets/data/fluoride/convergence.json),
-[`gates_by_pass.json`](../assets/data/fluoride/gates_by_pass.json),
-[`species_by_pass.json`](../assets/data/fluoride/species_by_pass.json),
-[`coordination_scores.json`](../assets/data/fluoride/coordination_scores.json).)*
-
-## Swapping the sampler without touching the physics
+scores. ## Swapping the sampler without touching the physics
 
 The sampler here is MACE-MP-0 + D3 rather than the organic-systems foundation model used
 for water exploration, which is not intended for charged aqueous species. The point of
@@ -21,6 +15,10 @@ the architecture is that this switch **changes only candidate generation**: ever
 training energy and force still comes from CP2K Quickstep at the same revPBE0-D3 level.
 Because the sampler does not define the reference labels, it can be replaced
 mid-campaign without changing the target method.
+
+Force RMSE is root-mean-square force error. Radial distribution functions (RDFs)
+describe pair structure, and the vibrational density of states (VDOS) describes
+vibrational motion. The published committee is an ensemble of fitted potentials.
 
 ## The learning curve
 
@@ -32,14 +30,14 @@ last two improvements carry bootstrap upper edges of 1.86 and 1.51 meV/Å, insid
 ```{figure} ../assets/figures/fig_fluoride_learning.png
 :alt: Fluoride force RMSE against cumulative DFT labels
 
-Per-pass fluoride force RMSE on the frozen 37-frame validation set. Bars are bootstrap errors; the last two improvements fall inside the 2.0 meV/Å band (thesis Fig. 9.7).
+Per-pass fluoride force RMSE on the frozen 37-frame validation set. Bars are bootstrap errors; the last two improvements fall inside the 2.0 meV/Å band.
 ```
 
 (fluoride-on-policy-recovery)=
 ## The on-policy recovery: the pass history is the result
 
 During the five foundation-sampled passes, labels improve held-out forces by 27% (86.3 →
-63.0 meV/Å) while the five-pair RDF agreement with the revPBE0-D3 AIMD reference
+63.0 meV/Å) while the five-pair RDF agreement with the revPBE0-D3 ab initio molecular dynamics (AIMD) reference
 **drifts down, 95.3 → 93.4%**: the labels are target-level, but not yet spent in the
 region that controls the solvation-shell observables. Switching to compact-model
 sampling reverses this: the RDF overlap jumps to 96.7% and finishes at **97.2%**, with
@@ -56,7 +54,7 @@ while all eight accepted pass-8 replicas run stably (closest O-O approach 2.53 �
 ```{figure} ../assets/figures/fig_fluoride_structure.png
 :alt: Fluoride F-O, F-H, O-O RDFs and hydrogen VDOS
 
-F-O, F-H and O-O RDFs and hydrogen VDOS for the accepted 64-label model (dashed), revPBE0-D3 AIMD (solid) and the committee (dotted); the band spans eight stable replicas (thesis Fig. 9.8). The committee curves use its full deposited 50 ps run, so its printed VDOS (98.9) sits above the length-matched 11 ps value (97.7) in the table below.
+F-O, F-H and O-O RDFs and hydrogen VDOS for the accepted 64-label model (dashed), revPBE0-D3 AIMD (solid) and the committee (dotted); the band spans eight stable replicas. The committee curves use its full deposited 50 ps run, so its printed VDOS (98.9) sits above the length-matched 11 ps value (97.7) in the table below.
 ```
 
 ## Head-to-head with the committee
@@ -87,3 +85,12 @@ not fully out-of-sample for it.
   RDF overlaps.
 - **One campaign cannot decompose the recovery** into sampler, label count and
   retraining; a foundation-sampled arm at 64 labels would be needed for that.
+
+## Sources
+
+Bundled data: [`convergence.json`](../assets/data/fluoride/convergence.json),
+[`gates_by_pass.json`](../assets/data/fluoride/gates_by_pass.json),
+[`species_by_pass.json`](../assets/data/fluoride/species_by_pass.json),
+[`coordination_scores.json`](../assets/data/fluoride/coordination_scores.json).
+
+[Dissertation and provenance](../about/provenance.md), §9.3.2, figures 9.7–9.8.

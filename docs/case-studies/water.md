@@ -5,9 +5,9 @@ parent ab initio trajectory. The question the campaign asks is deliberately narr
 *selected single points* recover the shared ambient target without inheriting that
 trajectory?
 
-*(Thesis §9.3.1, see [provenance](../about/provenance.md); raw data: [`water_learning_curve.csv`](../assets/data/water/water_learning_curve.csv),
-[`water_stability.csv`](../assets/data/water/water_stability.csv),
-[`water_ambient_audit.csv`](../assets/data/water/water_ambient_audit.csv).)*
+Force RMSE is root-mean-square force error. Radial distribution functions (RDFs)
+describe pair structure, and the vibrational density of states (VDOS) describes
+vibrational motion. The published committee is an ensemble of fitted potentials.
 
 ## The learning curve
 
@@ -19,7 +19,7 @@ meV/Å at 10 labels to 51.8 ± 0.38 at 89 labels**.
 ```{figure} ../assets/figures/fig_water_convergence.png
 :alt: Water force RMSE against cumulative DFT labels
 
-Ambient water force RMSE against cumulative DFT labels on the frozen 50-frame validation set. Bars are one-sigma bootstrap intervals; the rise at 48 labels marks the first compact-model-sampled batch (thesis Fig. 9.4).
+Ambient water force RMSE against cumulative DFT labels on the frozen 50-frame validation set. Bars are one-sigma bootstrap intervals; the rise at 48 labels marks the first compact-model-sampled batch.
 ```
 
 The last two valid passes improve on their immediate predecessors by 1.42 and 0.72
@@ -55,7 +55,7 @@ the three-pair RDF overlap with the merged 298 K neutron and X-ray experiment (i
 ```{figure} ../assets/figures/fig_water_rdf.png
 :alt: Water O-O, O-H and H-H radial distribution functions
 
-O-O, O-H and H-H radial distribution functions for the 89-label model, the committee and the 298 K experiment. Printed values are percentage overlaps with experiment, this work over committee (thesis Fig. 9.5).
+O-O, O-H and H-H radial distribution functions for the 89-label model, the committee and the 298 K experiment. Printed values are percentage overlaps with experiment, this work over committee.
 ```
 
 The small shared mismatch (a modestly low first O-O peak, an insufficiently deep first
@@ -71,7 +71,7 @@ trajectories split into physical liquids and collapsed ones.
 ```{figure} ../assets/figures/fig_water_stability.png
 :alt: Minimum O-O distance in own-MD screens versus label count
 
-Minimum O-O approach in one 10 ps own-MD screen per model. Early models collapse despite good force scores; models from 40 labels keep a physical excluded volume near 2.5 Å (thesis Fig. 9.6).
+Minimum O-O approach in one 10 ps own-MD screen per model. Early models collapse despite good force scores; models from 40 labels keep a physical excluded volume near 2.5 Å.
 ```
 
 Models from 40 labels upward keep an O-O excluded volume near 2.5 Å; earlier ones
@@ -103,9 +103,17 @@ being the same functional's own DFT equation of state:
 ```{figure} ../assets/figures/fig_water_density_isobar.png
 :alt: Density against temperature for the semi-local density-probe model
 
-Equilibrium density against temperature for the semi-local revPBE-D3 probe model; the band is the same functional's own DFT equation of state, not experiment (thesis Fig. B.1).
+Equilibrium density against temperature for the semi-local revPBE-D3 probe model; the band is the same functional's own DFT equation of state, not experiment.
 ```
 
 The density-maximum fit is **UNRESOLVED (sampling-limited)**; the full claim constraints
 and the fit record live in [Density probe](../guide/showcase-density.md). The
 matched *hybrid-level* density campaign remains the outstanding thermodynamic check.
+
+## Sources
+
+Bundled data: [`water_learning_curve.csv`](../assets/data/water/water_learning_curve.csv),
+[`water_stability.csv`](../assets/data/water/water_stability.csv),
+[`water_ambient_audit.csv`](../assets/data/water/water_ambient_audit.csv).
+
+[Dissertation and provenance](../about/provenance.md), §9.3.1, figures 9.4–9.6 and B.1.

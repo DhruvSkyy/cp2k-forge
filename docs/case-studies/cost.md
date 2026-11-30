@@ -5,15 +5,10 @@ a parent trajectory.** The accepted models use 89 (water) and 64 (fluoride) targ
 labels against 814 and 299 structures in the published committee models, and no parent
 ab initio trajectory at all.
 
-*(Thesis §9.3.3, see [provenance](../about/provenance.md); raw data:
-[`forge_cost_curve.csv`](../assets/data/cost/forge_cost_curve.csv),
-[`mace_steptime_data.csv`](../assets/data/cost/mace_steptime_data.csv),
-[`backends_table_data.csv`](../assets/data/cost/backends_table_data.csv).)*
-
 ```{figure} ../assets/figures/fig_cost_ledger.png
 :alt: Label and trajectory counts for this work and the committee routes
 
-Retained-label cost of this workflow and the published committee routes, log scale. The third bar per system, the parent AIMD trajectory (600,000 / 104,000 steps), is the cost this workflow removes (thesis Fig. 9.9).
+Retained-label cost of this workflow and the published committee routes, log scale. The third bar per system, the parent AIMD trajectory (600,000 / 104,000 steps), is the cost this workflow removes.
 ```
 
 :::{admonition} Extrapolation, clearly labelled
@@ -95,3 +90,11 @@ accepted compact model runs at **53 ms/step (0.81 ns/day)** against **137 ms/ste
 [`showcase/bench_throughput.py`](../guide/showcase-density.md#throughput). The vendored
 `mace_steptime_data.csv` / `backends_table_data.csv` carry the broader backend
 measurements behind the report's engine chapters (per-run uncertainty kinds included).
+
+## Sources
+
+Bundled data: [`forge_cost_curve.csv`](../assets/data/cost/forge_cost_curve.csv),
+[`mace_steptime_data.csv`](../assets/data/cost/mace_steptime_data.csv),
+[`backends_table_data.csv`](../assets/data/cost/backends_table_data.csv).
+
+[Dissertation and provenance](../about/provenance.md), §9.3.3, figures 9.9.

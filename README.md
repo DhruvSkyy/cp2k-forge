@@ -4,21 +4,15 @@
 ![python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-A compact MACE potential for the system you actually want to simulate, trained on
-CP2K DFT labels.
+CP2K-FORGE trains compact MACE potentials for researchers running molecular
+dynamics on a specific system. Supply a seed structure and YAML configuration.
+Forge samples candidate structures, computes training energies and forces with
+CP2K density functional theory (DFT), and trains a model. A run manifest tracks
+progress so interrupted runs can resume.
 
-During my MPhil, work on running learned potentials inside CP2K led to a practical
-question: how much work does it take to build a small model for one system? Forge
-uses a foundation model to explore structures, labels selected frames with CP2K,
-and trains a compact potential from those labels.
-
-The difficult part was deciding when a model was useful. Some early water models
-had good force scores and collapsed in their own dynamics. The thesis protocol
-therefore combines force accuracy, a short-range dimer screen and own-model MD.
-The water and fluoride results below are promising worked examples; new systems
-need their own validation.
-
-**Documentation: https://www.dhruvs.com/cp2k-forge/**
+[Quickstart](https://www.dhruvs.com/cp2k-forge/getting-started/quickstart/) ·
+[Configure your system](https://www.dhruvs.com/cp2k-forge/getting-started/your-system/) ·
+[Benchmarks](https://www.dhruvs.com/cp2k-forge/case-studies/)
 
 ```
    +---------------------- next pass -----------------------+
@@ -99,7 +93,7 @@ vs 64.6 meV/Å on shared frames) and fluoride in water with 64 labels (committee
 figures and raw data are on the
 [Results pages](https://www.dhruvs.com/cp2k-forge/case-studies/).
 
-## Thesis protocol
+## Opt-in validation and stopping
 
 Existing configurations retain their original stopping rules. For a new campaign,
 select `loop.protocol: thesis`, supply a separate frozen DFT-labelled test set, and

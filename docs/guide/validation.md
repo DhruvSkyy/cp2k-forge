@@ -48,7 +48,8 @@ sampling. An undertrained model must not explore unsupervised.
 
 `loop.max_passes` and `loop.max_wall_hours` bound the budget.
 
-## Thesis protocol
+(thesis-protocol)=
+## Opt-in validation and stopping
 
 For a **new campaign**, keep the system-specific settings from your configuration and
 add these fields. The reference path is relative to the configuration file:

@@ -3,10 +3,7 @@
 These are worked examples of the method on two aqueous systems. They show what a
 finished campaign looks like; your own system needs its own validation.
 
-These pages document the two validation campaigns from the accompanying MPhil report
-(*Machine-Learned Interatomic Potentials in CP2K*, University of Cambridge, 2026,
-Section 9.3), with the report's figures and the raw data files vendored into this repository
-([provenance manifest](../assets/README.md), CC BY 4.0).
+The [asset manifest](../assets/README.md) links the figures and data used here.
 
 Both campaigns ran **the same code and promotion logic**, differing only in
 system-specific thresholds and sampling settings, and both were labelled at hybrid
@@ -19,7 +16,7 @@ before use.
 ```{figure} ../assets/figures/fig_systems.png
 :alt: Bulk water and fluoride-in-water simulation cells
 
-Bulk water (64 H₂O, 192 atoms) and fluoride in water (one F⁻ in 64 H₂O, 193 atoms) at a common scale (thesis Fig. 9.3).
+Bulk water (64 H₂O, 192 atoms) and fluoride in water (one F⁻ in 64 H₂O, 193 atoms) at a common scale.
 ```
 
 **Water** offers a neutral hydrogen-bond network with a strong published reference: the
